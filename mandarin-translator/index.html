@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>English ⇄ Mandarin</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--acc:#c0392b;--bd:#ddd9cf}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--fg:#eee;--mut:#9a9a94;--acc:#ff7a66;--bd:#3a3a36}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px}
+h1{font-size:20px;margin:0 0 16px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+textarea{width:100%;min-height:110px;resize:vertical;font-size:18px}
+.out{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px;margin-top:12px;min-height:90px}
+.out h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.zh{font-size:30px;line-height:1.2}
+ruby{ruby-position:under;margin-right:2px}
+rt{font-size:14px;color:var(--acc);font-family:system-ui,sans-serif}
+.en{font-size:22px}
+.err{color:var(--acc)}
+button.sm{padding:2px 10px;font-size:13px}
+</style></head><body><main>
+<h1>English ⇄ Mandarin <small style="color:var(--mut);font-weight:400">offline</small></h1>
+<div class="bar">
+  <select id="dir"><option value="auto">Auto-detect</option><option value="en-zh">English → 中文</option><option value="zh-en">中文 → English</option></select>
+  <button class="pri" id="go">Translate (Ctrl+Enter)</button>
+</div>
+<textarea id="in" placeholder="Type English, or paste/type Chinese…" autofocus></textarea>
+<div class="out" id="src" hidden><h2>Original (with pinyin) <button class="sm" data-say="src">🔊</button></h2><div class="zh" id="srcb"></div></div>
+<div class="out"><h2>Translation <button class="sm" data-say="dst">🔊</button></h2><div id="dstb"></div></div>
+<script>
+const $=id=>document.getElementById(id);let last={};
+const ruby=a=>a.map(x=>x.p?`<ruby>${x.t}<rt>${x.p}</rt></ruby>`:x.t.replace(/\n/g,'<br>').replace(/ /g,'&nbsp;')).join('');
+async function go(){
+  const text=$('in').value; if(!text.trim())return;
+  $('dstb').innerHTML='…';
+  try{
+    const r=await fetch('/translate',{method:'POST',body:JSON.stringify({text,direction:$('dir').value})});
+    const j=await r.json(); if(j.error)throw Error(j.error);
+    last=j; const zhOut=j.direction==='en-zh';
+    $('src').hidden=zhOut; $('srcb').innerHTML=ruby(j.input);
+    $('dstb').className=zhOut?'zh':'en'; $('dstb').innerHTML=zhOut?ruby(j.output):j.plain;
+  }catch(e){$('dstb').className='err';$('dstb').textContent=e.message+(/No translation|NoneType|Translation/.test(e.message)?' — did you run: python app.py --install-models ?':'')}
+}
+function say(which){
+  const zh=last.direction==='en-zh'?which==='dst':which==='src';
+  const t=which==='dst'?last.plain:$('in').value;
+  if(!t)return; const u=new SpeechSynthesisUtterance(t); u.lang=zh?'zh-CN':'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+$('go').onclick=go;
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))go()});
+document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
+</script></main></body></html>

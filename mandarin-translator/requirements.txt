@@ -1,0 +1,2 @@
+argostranslate>=1.9
+pypinyin>=0.51
