@@ -30,6 +30,9 @@ set(SPM_ENABLE_TCMALLOC OFF CACHE BOOL "" FORCE)
 set(SPM_BUILD_TEST OFF CACHE BOOL "" FORCE)
 add_subdirectory("${TP}/sentencepiece" sentencepiece EXCLUDE_FROM_ALL)
 
+# protobuf (inside sentencepiece) logs through liblog; make sure it is linked after it.
+target_link_libraries(sentencepiece-static INTERFACE log)
+
 add_library(mandarin_native SHARED translator_jni.cpp)
 target_include_directories(mandarin_native PRIVATE "${TP}/sentencepiece/src")
 target_link_libraries(mandarin_native PRIVATE ctranslate2 sentencepiece-static log)
