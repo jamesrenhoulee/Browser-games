@@ -3,6 +3,11 @@ project(mandarin_native C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Static libs get linked into a shared library -> everything must be position independent.
+# (CT2 unsets CMAKE_POSITION_INDEPENDENT_CODE internally, so set the flag itself.)
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC")
+
 # Sources are cloned into android-app/third_party/ by scripts/fetch-native-deps.sh (run by CI).
 get_filename_component(TP "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party" ABSOLUTE)
 
