@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -14,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -22,12 +24,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var translator: Translator
     private val worker = Executors.newSingleThreadExecutor()      // translations
     private val downloader = Executors.newCachedThreadPool()      // downloads
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         models = ModelManager(this)
         translator = Translator(models)
+        tts = TextToSpeech(this) { ttsReady = it == TextToSpeech.SUCCESS }
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
@@ -50,7 +55,7 @@ class MainActivity : AppCompatActivity() {
         if (::web.isInitialized) web.evaluateJavascript("window.refresh&&refresh()", null)
     }
 
-    override fun onDestroy() { super.onDestroy(); web.destroy() }
+    override fun onDestroy() { tts?.shutdown(); super.onDestroy(); web.destroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -86,6 +91,22 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     emit(JSONObject().put("type", "error").put("id", id).put("msg", e.message ?: e.toString()))
                 }
+            }
+        }
+
+        @JavascriptInterface fun speak(text: String, lang: String) {
+            runOnUiThread {
+                val engine = tts
+                val msg = when {
+                    engine == null || !ttsReady -> "Text-to-speech isn't available on this device."
+                    else -> {
+                        val r = engine.setLanguage(Locale.forLanguageTag(lang))
+                        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED)
+                            "No voice installed for this language. Add one in Android settings → Text-to-speech."
+                        else { engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u"); null }
+                    }
+                }
+                if (msg != null) emit(JSONObject().put("type", "toast").put("msg", msg))
             }
         }
 

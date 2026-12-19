@@ -1,122 +1,278 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mandarin Translator</title>
+<title>Translator</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--acc:#c0392b;--bd:#ddd9cf}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--fg:#eee;--mut:#9a9a94;--acc:#ff7a66;--bd:#3a3a36}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{max-width:640px;margin:0 auto;padding:16px}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-h1{font-size:20px;margin:0}
-select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 14px}
-button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
-button.sm{padding:4px 12px;font-size:14px}
-textarea{width:100%;min-height:110px;resize:vertical;font-size:18px;margin:8px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-top:12px}
-.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
-.zh{font-size:30px;line-height:1.2}.en{font-size:22px}
-ruby{ruby-position:under;margin-right:2px}
-rt{font-size:14px;color:var(--acc);font-family:system-ui,sans-serif}
-.err{color:var(--acc)}.mut{color:var(--mut);font-size:14px}
-.pack{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.bar{height:6px;background:var(--bd);border-radius:3px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
-.warn{border-color:var(--acc)}
+:root{
+  color-scheme:light dark;
+  --bg:#f4f6fa;--card:#fff;--line:#e3e7ef;--fg:#0f172a;--mut:#64748b;
+  --acc:#2563eb;--acc-fg:#fff;--acc-soft:#e8efff;--ok:#16a34a;--bad:#dc2626;
+  --shadow:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.05);
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#0b1020;--card:#131a2e;--line:#26304a;--fg:#e6eaf5;--mut:#93a0bc;
+  --acc:#5b8cff;--acc-fg:#0b1020;--acc-soft:#1b2745;--ok:#4ade80;--bad:#f87171;--shadow:none}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.app{max-width:620px;margin:0 auto;padding:0 16px 32px}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:12px;padding:16px 0 14px}
+.top h1{flex:1;margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .sub{display:block;font-size:13px;font-weight:500;color:var(--mut);letter-spacing:0;margin-top:1px}
+
+/* buttons */
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+button:disabled{opacity:.45;cursor:default}
+.btn{height:44px;padding:0 18px;border-radius:12px;font-weight:600;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
+.btn.danger{color:var(--bad)}
+.btn.block{width:100%;height:50px;font-size:17px}
+.btn.sm{height:38px;padding:0 14px;font-size:15px}
+.icon{width:40px;height:40px;border-radius:10px;color:var(--mut)}
+.icon:active,.btn:active{filter:brightness(.94)}
+.icon.acc{color:var(--acc)}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);margin-top:12px;overflow:hidden}
+.card-h{display:flex;align-items:center;gap:4px;padding:8px 8px 0 16px;min-height:44px}
+.card-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.card-b{padding:4px 16px 16px}
+
+/* segmented control */
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:var(--line);border-radius:14px}
+.seg button{height:40px;border-radius:10px;font-size:15px;font-weight:600;color:var(--mut);padding:0 6px}
+.seg button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+
+/* input */
+textarea{display:block;width:100%;min-height:128px;max-height:38vh;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:19px;line-height:1.5;padding:4px 16px 8px}
+textarea::placeholder{color:var(--mut)}
+.in-f{display:flex;align-items:center;gap:4px;padding:0 8px 8px 16px;color:var(--mut);font-size:13px}
+.in-f .sp{flex:1}
+
+/* output */
+.out{font-size:22px;line-height:1.4;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.placeholder{color:var(--mut);font-size:16px}
+.err{color:var(--bad);font-size:16px}
+.busy{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:16px}
+.spin{width:18px;height:18px;border:2.5px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+
+/* Chinese with pinyin: one cell per character, pinyin directly beneath */
+.zh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 2px;user-select:text;-webkit-user-select:text}
+.c{display:inline-flex;flex-direction:column;align-items:center;min-width:1.15em;padding:0 1px}
+.c b{font-weight:500;font-size:30px;line-height:1.15}
+.c i{font-style:normal;font-size:13px;line-height:1.3;color:var(--acc);font-weight:500;white-space:nowrap;min-height:1.3em}
+.c.o b{font-size:22px;line-height:1.5;align-self:flex-start}
+.gap{width:.45em;height:1px}
+.nl{flex-basis:100%;height:0}
+
+/* languages */
+.lead{color:var(--mut);margin:0 0 4px;font-size:15px}
+.pack{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;padding:14px 16px}
+.pack .nm{font-weight:600;font-size:17px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mut);margin-top:2px}
+.chip.ok{color:var(--ok)}.chip svg{width:16px;height:16px}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .2s}
+.bar.ind i{width:40%;animation:ind 1.1s ease-in-out infinite alternate}
+@keyframes ind{from{margin-left:0}to{margin-left:60%}}
+.note{padding:14px 16px}
+.note h3{margin:0 0 4px;font-size:16px}
+.note p{margin:0 0 12px;color:var(--mut);font-size:14px}
+.note code{font-size:12px;display:inline-block}
+.note .btn{width:100%}
+.banner{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--acc-soft);border-color:transparent;box-shadow:none}
+.banner p{margin:0;flex:1;font-size:15px}
+
+.toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:588px;margin:0 auto;background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9}
 [hidden]{display:none!important}
-</style></head><body><main>
+</style></head><body><div class="app">
 
+<!-- ============ Translate ============ -->
 <section id="vTr">
-  <header><h1>Mandarin Translator</h1><button class="sm" id="toLang">Languages</button></header>
-  <div class="row">
-    <select id="dir"><option value="auto">Auto-detect</option><option value="en-zh">English → 中文</option><option value="zh-en">中文 → English</option></select>
-    <button class="pri" id="go">Translate</button>
+  <div class="top">
+    <h1>Translator<span class="sub">Works offline</span></h1>
+    <button class="btn sm" id="toLang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>Languages</button>
   </div>
-  <textarea id="in" placeholder="Type English, or paste Chinese…"></textarea>
-  <div class="card" id="src" hidden><h2>Original (with pinyin) <button class="sm" data-say="src">🔊</button></h2><div class="zh" id="srcb"></div></div>
-  <div class="card"><h2>Translation <button class="sm" data-say="dst">🔊</button></h2><div id="dstb" class="mut">Translation appears here.</div></div>
+
+  <div class="seg" id="seg">
+    <button data-d="auto" class="on">Auto</button>
+    <button data-d="en-zh">EN → 中文</button>
+    <button data-d="zh-en">中文 → EN</button>
+  </div>
+
+  <div class="card banner" id="noPacks" hidden>
+    <p>Download a language pack to start translating.</p>
+    <button class="btn pri sm" id="toLang2">Get packs</button>
+  </div>
+
+  <div class="card">
+    <textarea id="in" rows="4" placeholder="Type or paste text…" autocomplete="off" autocapitalize="sentences"></textarea>
+    <div class="in-f"><span id="cnt">0</span><span class="sp"></span>
+      <button class="icon" id="clr" aria-label="Clear" hidden><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
+
+  <button class="btn pri block" id="go" style="margin-top:12px">Translate</button>
+
+  <div class="card" id="src" hidden>
+    <div class="card-h"><span class="lbl">Original · pinyin</span>
+      <button class="icon acc" data-say="src" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
+    <div class="card-b"><div class="zh" id="srcb"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><span class="lbl">Translation</span>
+      <button class="icon" id="cp" aria-label="Copy" hidden><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+      <button class="icon acc" data-say="dst" id="spk" aria-label="Listen" hidden><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
+    <div class="card-b"><div id="dstb" class="out placeholder">Your translation appears here.</div></div>
+  </div>
 </section>
 
+<!-- ============ Languages ============ -->
 <section id="vLang" hidden>
-  <header><h1>Languages</h1><button class="sm" id="toTr">Done</button></header>
-  <p class="mut">Download a pack once; it runs fully offline afterwards. Each pack is roughly 100 MB.</p>
-  <div id="packs"></div>
-  <div class="card warn" id="storWarn" hidden>
-    <b>Keep packs after reinstall</b>
-    <p class="mut">Grant “All files access” and packs are stored in <code>/sdcard/MandarinTranslator</code>, so they survive uninstalling or reinstalling the app. Without it they live in the app’s private storage (kept across updates only).</p>
-    <button id="grant">Grant access</button>
+  <div class="top">
+    <button class="icon" id="toTr" aria-label="Back" style="margin-left:-8px"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+    <h1>Languages</h1>
   </div>
-  <p class="mut" id="storPath"></p>
+  <p class="lead">Download a pack once and it works offline from then on.</p>
+  <div id="packs"></div>
+
+  <div class="card note" id="storWarn" hidden>
+    <h3>Keep packs after reinstalling</h3>
+    <p>Allow “All files access” and packs are stored in <code>/sdcard/MandarinTranslator</code>, so they survive uninstalling the app. Without it, they’re kept in private app storage (safe across updates only).</p>
+    <button class="btn" id="grant">Allow storage access</button>
+  </div>
+  <p class="lead" id="storPath" style="margin-top:14px;font-size:13px;word-break:break-all"></p>
 </section>
+
+<div class="toast" id="toast" hidden></div>
 
 <script src="pinyin-pro.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/;
-let st={packs:[],storage:{}},last={},reqs={},rid=0,busy={};
+const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/, HANRUN=/([\u3400-\u4dbf\u4e00-\u9fff]+)/;
+let st={packs:[],storage:{}},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
 const installed=id=>(st.packs.find(p=>p.id===id)||{}).installed;
+const anyInstalled=()=>st.packs.some(p=>p.installed);
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const mb=n=>Math.round(n/1048576)+' MB';
+const ICON={check:'<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>',
+  dl:'<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
+  del:'<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>'};
 
-const annotate=t=>{const p=pinyinPro.pinyin(t,{type:'array'});return [...t].map((ch,i)=>({t:ch,p:HAN.test(ch)?p[i]:''}))};
-const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-const ruby=a=>a.map(x=>x.p?`<ruby>${esc(x.t)}<rt>${x.p}</rt></ruby>`:esc(x.t).replace(/\n/g,'<br>').replace(/ /g,'&nbsp;')).join('');
-const mb=n=>(n/1048576).toFixed(0)+' MB';
+/* One cell per Chinese character, pinyin beneath; other text stays inline. */
+function cells(text){
+  let h='',buf='';
+  const flush=()=>{if(buf){h+=`<span class="c o"><b>${esc(buf)}</b><i>&nbsp;</i></span>`;buf=''}};
+  for(const part of text.split(HANRUN)){
+    if(!part)continue;
+    if(HAN.test(part[0])){
+      flush();
+      const py=pinyinPro.pinyin(part,{type:'array'});
+      [...part].forEach((ch,i)=>{h+=`<span class="c"><b>${ch}</b><i>${py[i]||'&nbsp;'}</i></span>`});
+    }else for(const ch of part){
+      if(ch==='\n'){flush();h+='<span class="nl"></span>'}
+      else if(ch===' '){flush();h+='<span class="gap"></span>'}
+      else buf+=ch;
+    }
+  }
+  flush();return h;
+}
 
-function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang'}
-window.goBack=()=>{if(!$('vLang').hidden&&st.packs.some(p=>p.installed)){show('tr');return true}return false};
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
+function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';window.scrollTo(0,0)}
+window.goBack=()=>{if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}return false};
 
-function render(){
-  const opts=$('dir').options;
-  for(const o of opts) o.disabled=o.value!=='auto'&&!installed(o.value.replace('-','_'));
-  $('packs').innerHTML='';
+function setDir(d){
+  dirSel=d;
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.d===d));
+}
+function renderTr(){
+  document.querySelectorAll('#seg button').forEach(b=>{
+    b.disabled=b.dataset.d!=='auto'&&!installed(b.dataset.d.replace('-','_'));
+  });
+  if(dirSel!=='auto'&&!installed(dirSel.replace('-','_')))setDir('auto');
+  $('noPacks').hidden=anyInstalled();
+}
+function renderLang(){
+  const box=$('packs');box.innerHTML='';
   for(const p of st.packs){
-    const b=busy[p.id], d=document.createElement('div'); d.className='card';
-    d.innerHTML=`<div class="pack"><div>${p.label}<div class="mut">${b?esc(b.text):p.installed?'Installed':'Not downloaded'}</div></div><div></div></div><div class="bar" ${b&&b.pct!=null?'':'hidden'}><i style="width:${b?b.pct:0}%"></i></div>`;
+    const b=busy[p.id],d=document.createElement('div');d.className='card pack';
+    const status=b?`<span class="chip">${esc(b.text)}</span>`
+      :p.installed?`<span class="chip ok">${ICON.check}Installed</span>`:`<span class="chip">Not downloaded</span>`;
+    d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${status}</div><div class="act"></div>`+
+      (b?`<div class="bar ${b.pct==null?'ind':''}"><i style="width:${b.pct==null?40:b.pct}%"></i></div>`:'');
     const btn=document.createElement('button');
-    if(b){btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
-    else if(p.installed){btn.textContent='Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
-    else{btn.textContent='Download';btn.className='pri';btn.onclick=()=>{busy[p.id]={text:'Starting…'};Native.download(p.id);render()}}
-    d.querySelector('.pack div:last-child').appendChild(btn);
-    $('packs').appendChild(d);
+    if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
+    else if(p.installed){btn.className='btn sm danger';btn.innerHTML=ICON.del+'Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
+    else{btn.className='btn sm pri';btn.innerHTML=ICON.dl+'Download';btn.onclick=()=>{busy[p.id]={text:'Starting…',pct:null};Native.download(p.id);renderLang()}}
+    d.querySelector('.act').appendChild(btn);
+    box.appendChild(d);
   }
   const s=st.storage||{};
   $('storWarn').hidden=!!s.shared;
   $('storPath').textContent=s.path?'Storage: '+s.path:'';
 }
+function render(){renderTr();renderLang()}
 window.refresh=()=>{st=JSON.parse(Native.status());render()};
 
 window.onNative=m=>{
   if(m.type==='progress'){
-    busy[m.id]={text:m.stage+(m.total>0?` ${mb(m.done)} / ${mb(m.total)}`:''),pct:m.total>0?100*m.done/m.total:null};render();
+    busy[m.id]={text:m.stage==='Downloading'&&m.total>0?`${Math.round(m.done/1048576)} of ${mb(m.total)}`:m.stage+'…',pct:m.stage==='Downloading'&&m.total>0?100*m.done/m.total:null};
+    renderLang();
   }else if(m.type==='done'||m.type==='removed'){delete busy[m.id];refresh()}
-  else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')alert('Download failed: '+m.msg)}
+  else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
+  else if(m.type==='toast')toast(m.msg);
 };
 
+function resultUI(on){$('cp').hidden=!on;$('spk').hidden=!on}
 function go(){
-  const text=$('in').value.trim(); if(!text)return;
-  let dir=$('dir').value; if(dir==='auto')dir=HAN.test(text)?'zh-en':'en-zh';
-  const out=$('dstb'); out.className='mut';
-  if(!installed(dir.replace('-','_'))){out.innerHTML='Language pack not downloaded. Open <b>Languages</b> to get it.';return}
-  out.textContent='Translating…'; $('go').disabled=true;
-  const id=++rid; reqs[id]=r=>{
+  const text=$('in').value.trim();if(!text)return;
+  let dir=dirSel;if(dir==='auto')dir=HAN.test(text)?'zh-en':'en-zh';
+  const out=$('dstb');resultUI(false);
+  if(!installed(dir.replace('-','_'))){
+    out.className='out err';out.textContent='This language pack isn’t downloaded yet. Open Languages to get it.';return;
+  }
+  out.className='out';out.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>';
+  $('go').disabled=true;
+  const id=++rid;reqs[id]=r=>{
     $('go').disabled=false;
-    if(r.error){out.className='err';out.textContent=r.error;return}
-    last={direction:dir,plain:r.text}; const zh=dir==='en-zh';
-    $('src').hidden=zh; if(!zh)$('srcb').innerHTML=ruby(annotate(text));
-    out.className=zh?'zh':'en'; out.innerHTML=zh?ruby(annotate(r.text)):esc(r.text);
+    if(r.error){out.className='out err';out.textContent=r.error;return}
+    last={direction:dir,plain:r.text,input:text};const zh=dir==='en-zh';
+    $('src').hidden=zh;if(!zh)$('srcb').innerHTML=cells(text);
+    if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(r.text)}</div>`}
+    else{out.className='out';out.textContent=r.text}
+    resultUI(true);
   };
   Native.translate(id,dir,text);
 }
 function say(which){
   const zh=last.direction==='en-zh'?which==='dst':which==='src';
-  const t=which==='dst'?last.plain:$('in').value; if(!t)return;
-  const u=new SpeechSynthesisUtterance(t); u.lang=zh?'zh-CN':'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  const t=which==='dst'?last.plain:last.input;if(!t)return;
+  Native.speak(t,zh?'zh-CN':'en-US');
 }
-$('go').onclick=go;
-$('toLang').onclick=()=>show('lang');
+function copy(){
+  const t=last.plain;if(!t)return;
+  const done=()=>toast('Copied');
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(done,fallback);else fallback();
+  function fallback(){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();done()}
+}
+function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,window.innerHeight*.38)+'px';
+  $('cnt').textContent=t.value.length?t.value.length+' characters':'';$('clr').hidden=!t.value}
+
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setDir(b.dataset.d));
+$('in').addEventListener('input',autosize);
+$('clr').onclick=()=>{$('in').value='';autosize();$('in').focus()};
+$('go').onclick=go;$('cp').onclick=copy;
+const openLang=()=>{langFromTr=true;show('lang')};
+$('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');
 $('grant').onclick=()=>Native.openStorageSettings();
 document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
-refresh(); show(st.packs.some(p=>p.installed)?'tr':'lang');
-</script></main></body></html>
+refresh();autosize();show(anyInstalled()?'tr':'lang');
+</script></div></body></html>

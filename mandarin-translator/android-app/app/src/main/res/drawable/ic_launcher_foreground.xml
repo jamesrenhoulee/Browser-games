@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two overlapping speech bubbles: "A" and 文. Kept inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- back bubble (English) -->
+    <path
+        android:fillColor="#D6E2FF"
+        android:pathData="M33,26 H54 A6,6 0 0 1 60,32 V50 A6,6 0 0 1 54,56 H36 L27,65 V32 A6,6 0 0 1 33,26 Z" />
+    <path
+        android:strokeColor="#2563EB" android:strokeWidth="3.4"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M36,49 L43.5,32 L51,49 M39.2,43.5 H47.8" />
+    <!-- front bubble (Mandarin) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#2563EB" android:strokeWidth="3" android:strokeLineJoin="round"
+        android:pathData="M54,44 H75 A6,6 0 0 1 81,50 V83 L72,74 H54 A6,6 0 0 1 48,68 V50 A6,6 0 0 1 54,44 Z" />
+    <path
+        android:strokeColor="#2563EB" android:strokeWidth="3"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M64.5,48 V51.5 M56.5,52.5 H72.5 M61,53.5 L71,68 M68,53.5 L58,68" />
+</vector>

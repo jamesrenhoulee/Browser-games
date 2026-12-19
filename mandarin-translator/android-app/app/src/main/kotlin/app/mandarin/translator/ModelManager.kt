@@ -25,8 +25,8 @@ data class Pack(val id: String, val label: String, val url: String)
 class ModelManager(private val ctx: Context) {
     companion object {
         val PACKS = listOf(
-            Pack("en_zh", "English → 中文 (Mandarin)", "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel"),
-            Pack("zh_en", "中文 (Mandarin) → English", "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel"),
+            Pack("en_zh", "English → 中文", "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel"),
+            Pack("zh_en", "中文 → English", "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel"),
         )
         private const val INDEX_URL = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
     }
