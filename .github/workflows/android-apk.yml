@@ -11,6 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: mandarin-translator/android-app
@@ -41,3 +43,14 @@ jobs:
         with:
           name: mandarin-translator-apk
           path: mandarin-translator/android-app/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish to rolling public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk mandarin-translator.apk
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest \
+            --title "Mandarin Translator (latest APK)" \
+            --notes "Rolling release: always the most recent build. Sideload mandarin-translator.apk (Android 11+, arm64)." \
+            --target "$GITHUB_SHA"
+          gh release upload apk-latest mandarin-translator.apk --clobber
