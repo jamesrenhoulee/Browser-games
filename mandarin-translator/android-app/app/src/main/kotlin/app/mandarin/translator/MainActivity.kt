@@ -1,0 +1,108 @@
+package app.mandarin.translator
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var web: WebView
+    private lateinit var models: ModelManager
+    private lateinit var translator: Translator
+    private val worker = Executors.newSingleThreadExecutor()      // translations
+    private val downloader = Executors.newCachedThreadPool()      // downloads
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        models = ModelManager(this)
+        translator = Translator(models)
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.domStorageEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
+                    loader.shouldInterceptRequest(r.url)
+            }
+            addJavascriptInterface(Bridge(), "Native")
+        }
+        setContentView(web)
+        web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::web.isInitialized) web.evaluateJavascript("window.refresh&&refresh()", null)
+    }
+
+    override fun onDestroy() { super.onDestroy(); web.destroy() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.goBack?goBack():false") { r -> if (r != "true") @Suppress("DEPRECATION") super.onBackPressed() }
+    }
+
+    private fun emit(o: JSONObject) {
+        web.post { web.evaluateJavascript("onNative($o)", null) }
+    }
+
+    inner class Bridge {
+        @JavascriptInterface fun status(): String = models.status().toString()
+
+        @JavascriptInterface fun openStorageSettings() {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            }
+        }
+
+        @JavascriptInterface fun download(id: String) {
+            downloader.execute {
+                try {
+                    models.download(id) { stage, done, total ->
+                        emit(JSONObject().put("type", "progress").put("id", id)
+                            .put("stage", stage).put("done", done).put("total", total))
+                    }
+                    emit(JSONObject().put("type", "done").put("id", id))
+                } catch (e: Exception) {
+                    emit(JSONObject().put("type", "error").put("id", id).put("msg", e.message ?: e.toString()))
+                }
+            }
+        }
+
+        @JavascriptInterface fun cancel(id: String) = models.cancel(id)
+
+        @JavascriptInterface fun remove(id: String) {
+            translator.unload(id); models.remove(id)
+            emit(JSONObject().put("type", "removed").put("id", id))
+        }
+
+        @JavascriptInterface fun translate(reqId: Int, direction: String, text: String) {
+            worker.execute {
+                val r = JSONObject().put("type", "result").put("reqId", reqId)
+                try { r.put("text", translator.translate(direction, text)) }
+                catch (e: Throwable) { r.put("error", e.message ?: e.toString()) }
+                emit(r)
+            }
+        }
+    }
+}

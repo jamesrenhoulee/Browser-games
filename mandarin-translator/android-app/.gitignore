@@ -1,0 +1,6 @@
+third_party/
+build/
+app/build/
+app/.cxx/
+.gradle/
+local.properties

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mandarin Translator</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--acc:#c0392b;--bd:#ddd9cf}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--fg:#eee;--mut:#9a9a94;--acc:#ff7a66;--bd:#3a3a36}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+select,button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 14px}
+button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
+button.sm{padding:4px 12px;font-size:14px}
+textarea{width:100%;min-height:110px;resize:vertical;font-size:18px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-top:12px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.zh{font-size:30px;line-height:1.2}.en{font-size:22px}
+ruby{ruby-position:under;margin-right:2px}
+rt{font-size:14px;color:var(--acc);font-family:system-ui,sans-serif}
+.err{color:var(--acc)}.mut{color:var(--mut);font-size:14px}
+.pack{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar{height:6px;background:var(--bd);border-radius:3px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0}
+.warn{border-color:var(--acc)}
+[hidden]{display:none!important}
+</style></head><body><main>
+
+<section id="vTr">
+  <header><h1>Mandarin Translator</h1><button class="sm" id="toLang">Languages</button></header>
+  <div class="row">
+    <select id="dir"><option value="auto">Auto-detect</option><option value="en-zh">English → 中文</option><option value="zh-en">中文 → English</option></select>
+    <button class="pri" id="go">Translate</button>
+  </div>
+  <textarea id="in" placeholder="Type English, or paste Chinese…"></textarea>
+  <div class="card" id="src" hidden><h2>Original (with pinyin) <button class="sm" data-say="src">🔊</button></h2><div class="zh" id="srcb"></div></div>
+  <div class="card"><h2>Translation <button class="sm" data-say="dst">🔊</button></h2><div id="dstb" class="mut">Translation appears here.</div></div>
+</section>
+
+<section id="vLang" hidden>
+  <header><h1>Languages</h1><button class="sm" id="toTr">Done</button></header>
+  <p class="mut">Download a pack once; it runs fully offline afterwards. Each pack is roughly 100 MB.</p>
+  <div id="packs"></div>
+  <div class="card warn" id="storWarn" hidden>
+    <b>Keep packs after reinstall</b>
+    <p class="mut">Grant “All files access” and packs are stored in <code>/sdcard/MandarinTranslator</code>, so they survive uninstalling or reinstalling the app. Without it they live in the app’s private storage (kept across updates only).</p>
+    <button id="grant">Grant access</button>
+  </div>
+  <p class="mut" id="storPath"></p>
+</section>
+
+<script src="pinyin-pro.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/;
+let st={packs:[],storage:{}},last={},reqs={},rid=0,busy={};
+const installed=id=>(st.packs.find(p=>p.id===id)||{}).installed;
+
+const annotate=t=>{const p=pinyinPro.pinyin(t,{type:'array'});return [...t].map((ch,i)=>({t:ch,p:HAN.test(ch)?p[i]:''}))};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const ruby=a=>a.map(x=>x.p?`<ruby>${esc(x.t)}<rt>${x.p}</rt></ruby>`:esc(x.t).replace(/\n/g,'<br>').replace(/ /g,'&nbsp;')).join('');
+const mb=n=>(n/1048576).toFixed(0)+' MB';
+
+function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang'}
+window.goBack=()=>{if(!$('vLang').hidden&&st.packs.some(p=>p.installed)){show('tr');return true}return false};
+
+function render(){
+  const opts=$('dir').options;
+  for(const o of opts) o.disabled=o.value!=='auto'&&!installed(o.value.replace('-','_'));
+  $('packs').innerHTML='';
+  for(const p of st.packs){
+    const b=busy[p.id], d=document.createElement('div'); d.className='card';
+    d.innerHTML=`<div class="pack"><div>${p.label}<div class="mut">${b?esc(b.text):p.installed?'Installed':'Not downloaded'}</div></div><div></div></div><div class="bar" ${b&&b.pct!=null?'':'hidden'}><i style="width:${b?b.pct:0}%"></i></div>`;
+    const btn=document.createElement('button');
+    if(b){btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
+    else if(p.installed){btn.textContent='Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
+    else{btn.textContent='Download';btn.className='pri';btn.onclick=()=>{busy[p.id]={text:'Starting…'};Native.download(p.id);render()}}
+    d.querySelector('.pack div:last-child').appendChild(btn);
+    $('packs').appendChild(d);
+  }
+  const s=st.storage||{};
+  $('storWarn').hidden=!!s.shared;
+  $('storPath').textContent=s.path?'Storage: '+s.path:'';
+}
+window.refresh=()=>{st=JSON.parse(Native.status());render()};
+
+window.onNative=m=>{
+  if(m.type==='progress'){
+    busy[m.id]={text:m.stage+(m.total>0?` ${mb(m.done)} / ${mb(m.total)}`:''),pct:m.total>0?100*m.done/m.total:null};render();
+  }else if(m.type==='done'||m.type==='removed'){delete busy[m.id];refresh()}
+  else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')alert('Download failed: '+m.msg)}
+  else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
+};
+
+function go(){
+  const text=$('in').value.trim(); if(!text)return;
+  let dir=$('dir').value; if(dir==='auto')dir=HAN.test(text)?'zh-en':'en-zh';
+  const out=$('dstb'); out.className='mut';
+  if(!installed(dir.replace('-','_'))){out.innerHTML='Language pack not downloaded. Open <b>Languages</b> to get it.';return}
+  out.textContent='Translating…'; $('go').disabled=true;
+  const id=++rid; reqs[id]=r=>{
+    $('go').disabled=false;
+    if(r.error){out.className='err';out.textContent=r.error;return}
+    last={direction:dir,plain:r.text}; const zh=dir==='en-zh';
+    $('src').hidden=zh; if(!zh)$('srcb').innerHTML=ruby(annotate(text));
+    out.className=zh?'zh':'en'; out.innerHTML=zh?ruby(annotate(r.text)):esc(r.text);
+  };
+  Native.translate(id,dir,text);
+}
+function say(which){
+  const zh=last.direction==='en-zh'?which==='dst':which==='src';
+  const t=which==='dst'?last.plain:$('in').value; if(!t)return;
+  const u=new SpeechSynthesisUtterance(t); u.lang=zh?'zh-CN':'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+$('go').onclick=go;
+$('toLang').onclick=()=>show('lang');
+$('toTr').onclick=()=>show('tr');
+$('grant').onclick=()=>Native.openStorageSettings();
+document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
+refresh(); show(st.packs.some(p=>p.installed)?'tr':'lang');
+</script></main></body></html>
