@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets downloaded models live in /sdcard/MandarinTranslator so they survive uninstall/reinstall. -->
+    <!-- Lets downloaded models live in /sdcard/Translator so they survive uninstall/reinstall. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- Needed to find the system text-to-speech engine (Android 11+ package visibility). -->

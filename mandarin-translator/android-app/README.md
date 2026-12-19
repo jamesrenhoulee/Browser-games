@@ -3,7 +3,7 @@
 Kotlin + WebView UI; translation runs natively via **CTranslate2 + SentencePiece** (the same engine and models Argos Translate uses), cross-compiled with the NDK for `arm64-v8a`. Pinyin is added in the UI with pinyin-pro.
 
 - **Models are not in the APK.** On first launch the *Languages* screen downloads the Argos en→zh and zh→en packs (one-time, needs internet).
-- **Packs survive reinstall** if you grant “All files access”: they're stored in `/sdcard/MandarinTranslator/`. Otherwise they're in app-private storage (kept across updates, lost on uninstall).
+- **Packs survive reinstall** if you grant “All files access”: they're stored in `/sdcard/Translator/`. Otherwise they're in app-private storage (kept across updates, lost on uninstall).
 - Needs Android 11+ (minSdk 30), arm64 phone.
 
 ## Build (GitHub Actions)

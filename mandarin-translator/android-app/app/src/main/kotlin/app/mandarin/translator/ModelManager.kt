@@ -19,7 +19,7 @@ data class Pack(val id: String, val label: String, val url: String)
  * Downloads and locates Argos Translate language packs (.argosmodel = zip with a CTranslate2
  * model dir + sentencepiece.model).
  *
- * Packs live in /sdcard/MandarinTranslator when "All files access" is granted, so they
+ * Packs live in /sdcard/Translator when "All files access" is granted, so they
  * survive uninstall/reinstall; otherwise in the app's private folder (survives updates only).
  */
 class ModelManager(private val ctx: Context) {
@@ -34,7 +34,7 @@ class ModelManager(private val ctx: Context) {
     private val cancels = ConcurrentHashMap<String, AtomicBoolean>()
 
     fun sharedGranted() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-    private fun sharedRoot() = File(Environment.getExternalStorageDirectory(), "MandarinTranslator")
+    private fun sharedRoot() = File(Environment.getExternalStorageDirectory(), "Translator")
     private fun privateRoot() = File(ctx.filesDir, "models")
     fun writeRoot(): File = (if (sharedGranted()) sharedRoot() else privateRoot()).also { it.mkdirs() }
 
