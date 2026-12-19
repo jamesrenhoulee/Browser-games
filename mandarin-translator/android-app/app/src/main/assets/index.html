@@ -94,6 +94,45 @@ textarea::placeholder{color:var(--mut)}
 .banner{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--acc-soft);border-color:transparent;box-shadow:none}
 .banner p{margin:0;flex:1;font-size:15px}
 
+/* section headings */
+.sec{margin:22px 0 2px;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.lead.sm{font-size:14px;margin:0 0 4px}
+
+/* scan screen */
+.vwrap{position:relative;margin-top:10px}
+.viewer{overflow:auto;max-height:calc(100vh - 200px);border-radius:14px;border:1px solid var(--line);background:#000;-webkit-overflow-scrolling:touch}
+.stage{position:relative;width:100%}
+.stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none;pointer-events:none}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.zoom .icon{width:36px;height:36px;font-size:20px;color:var(--fg)}
+.zoom span{min-width:42px;text-align:center;font-size:13px;color:var(--mut)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.rg{position:absolute;min-width:18px;min-height:14px;border:2px dashed rgba(37,99,235,.9);background:rgba(37,99,235,.14);border-radius:5px;cursor:pointer;z-index:1}
+.rg.sel{border-style:solid;border-color:#eab308;background:rgba(250,204,21,.38);box-shadow:0 0 0 3px rgba(250,204,21,.5);z-index:3}
+.rg.tr{background:transparent;border-color:var(--acc)}
+.rg.tr.sel{border-color:#eab308;box-shadow:0 0 0 3px rgba(250,204,21,.5)}
+.rg .rt{position:absolute;left:-2px;top:-2px;width:calc(100% + 4px);min-height:calc(100% + 4px);padding:1px 3px;border-radius:6px;
+  background:#fff;color:#0f172a;display:flex;flex-direction:column;justify-content:center;
+  line-height:1.15;overflow-wrap:anywhere;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+@media(prefers-color-scheme:dark){.rg .rt{background:#131a2e;color:#e6eaf5}}
+.rg .rt .zh{gap:.2em 0}
+.rg .rt .c{min-width:0;padding:0}
+.rg .rt .c b{font-size:1em;line-height:1.1;font-weight:500}
+.rg .rt .c i{font-size:.42em;line-height:1.2;min-height:1.2em}
+.rg .rt.nopy .c i{display:none}
+.spin.sm{width:14px;height:14px;border-width:2px}
+.rg .rt.wait{align-items:center;justify-content:center;background:rgba(250,204,21,.5)}
+
+/* bottom sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:8;max-width:620px;margin:0 auto;max-height:46vh;overflow:auto;
+  background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);
+  padding:6px 16px calc(14px + env(safe-area-inset-bottom))}
+.sheet .sh-h{display:flex;align-items:center;gap:2px;min-height:40px}
+.sheet .sh-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.sheet .txt{font-size:19px;line-height:1.4;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.sheet .zh .c b{font-size:26px}
+.sheet hr{border:0;border-top:1px solid var(--line);margin:8px 0 0}
+
 .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:588px;margin:0 auto;background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9}
 [hidden]{display:none!important}
 </style></head><body><div class="app">
@@ -151,7 +190,11 @@ textarea::placeholder{color:var(--mut)}
     <h1>Languages</h1>
   </div>
   <p class="lead">Download a pack once and it works offline from then on.</p>
+  <h2 class="sec">Translation</h2>
   <div id="packs"></div>
+  <h2 class="sec">Text recognition</h2>
+  <p class="lead sm">Reads text in photos. Download the languages you want to scan.</p>
+  <div id="ocrPacks"></div>
 
   <div class="card note" id="storWarn" hidden>
     <h3>Keep packs after reinstalling</h3>
@@ -161,13 +204,45 @@ textarea::placeholder{color:var(--mut)}
   <p class="lead" id="storPath" style="margin-top:14px;font-size:13px;word-break:break-all"></p>
 </section>
 
+<!-- ============ Scan ============ -->
+<section id="vScan" hidden>
+  <div class="top">
+    <button class="icon" id="scBack" aria-label="Back" style="margin-left:-8px"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+    <h1>Scan</h1>
+    <button class="icon acc" id="scCam" aria-label="Take photo"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    <button class="icon" id="scGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
+  </div>
+  <div class="tools" id="scTools" hidden>
+    <button class="btn sm pri" id="scAll">Translate all</button>
+    <button class="btn sm" id="scOrig">Show original</button>
+  </div>
+  <p class="lead" id="scHint" style="margin-top:10px"></p>
+  <div class="card" id="scBusy" hidden><div class="card-b" style="padding-top:16px"><div class="busy"><span class="spin"></span>Reading text from picture…</div></div></div>
+  <div class="vwrap" id="vwrap" hidden>
+    <div class="viewer" id="viewer"><div class="stage" id="stage"><img id="scImg" alt=""></div></div>
+    <div class="zoom"><button class="icon" id="zOut" aria-label="Zoom out">−</button><span id="zLbl">100%</span><button class="icon" id="zIn" aria-label="Zoom in">+</button></div>
+  </div>
+</section>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sh-h"><span class="lbl">Original</span>
+    <button class="icon acc" id="shSayO" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button>
+    <button class="icon" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <div class="txt" id="shOrig"></div>
+  <hr>
+  <div class="sh-h"><span class="lbl">Translation</span>
+    <button class="icon" id="shCopy" aria-label="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+    <button class="icon acc" id="shSayT" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
+  <div class="txt" id="shTr"></div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <script src="pinyin-pro.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/, HANRUN=/([\u3400-\u4dbf\u4e00-\u9fff]+)/;
-let st={packs:[],storage:{}},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
+let st={packs:[],ocr:[],storage:{}},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
 const installed=id=>(st.packs.find(p=>p.id===id)||{}).installed;
 const anyInstalled=()=>st.packs.some(p=>p.installed);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -196,8 +271,12 @@ function cells(text){
 }
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
-function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';window.scrollTo(0,0)}
-window.goBack=()=>{if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}return false};
+function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';
+  if(v!=='scan')$('sheet').hidden=true;window.scrollTo(0,0)}
+window.goBack=()=>{
+  if(!$('vScan').hidden){show('tr');return true}
+  if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
+  return false};
 
 function setDir(d){
   dirSel=d;
@@ -210,21 +289,22 @@ function renderTr(){
   if(dirSel!=='auto'&&!installed(dirSel.replace('-','_')))setDir('auto');
   $('noPacks').hidden=anyInstalled();
 }
+function packCard(p,box){
+  const b=busy[p.id],d=document.createElement('div');d.className='card pack';
+  const status=b?`<span class="chip">${esc(b.text)}</span>`
+    :p.installed?`<span class="chip ok">${ICON.check}Installed</span>`:`<span class="chip">Not downloaded</span>`;
+  d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${status}</div><div class="act"></div>`+
+    (b?`<div class="bar ${b.pct==null?'ind':''}"><i style="width:${b.pct==null?40:b.pct}%"></i></div>`:'');
+  const btn=document.createElement('button');
+  if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
+  else if(p.installed){btn.className='btn sm danger';btn.innerHTML=ICON.del+'Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
+  else{btn.className='btn sm pri';btn.innerHTML=ICON.dl+'Download';btn.onclick=()=>{busy[p.id]={text:'Starting…',pct:null};Native.download(p.id);renderLang()}}
+  d.querySelector('.act').appendChild(btn);
+  box.appendChild(d);
+}
 function renderLang(){
-  const box=$('packs');box.innerHTML='';
-  for(const p of st.packs){
-    const b=busy[p.id],d=document.createElement('div');d.className='card pack';
-    const status=b?`<span class="chip">${esc(b.text)}</span>`
-      :p.installed?`<span class="chip ok">${ICON.check}Installed</span>`:`<span class="chip">Not downloaded</span>`;
-    d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${status}</div><div class="act"></div>`+
-      (b?`<div class="bar ${b.pct==null?'ind':''}"><i style="width:${b.pct==null?40:b.pct}%"></i></div>`:'');
-    const btn=document.createElement('button');
-    if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
-    else if(p.installed){btn.className='btn sm danger';btn.innerHTML=ICON.del+'Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
-    else{btn.className='btn sm pri';btn.innerHTML=ICON.dl+'Download';btn.onclick=()=>{busy[p.id]={text:'Starting…',pct:null};Native.download(p.id);renderLang()}}
-    d.querySelector('.act').appendChild(btn);
-    box.appendChild(d);
-  }
+  const box=$('packs');box.innerHTML='';st.packs.forEach(p=>packCard(p,box));
+  const ob=$('ocrPacks');ob.innerHTML='';st.ocr.forEach(p=>packCard(p,ob));
   const s=st.storage||{};
   $('storWarn').hidden=!!s.shared;
   $('storPath').textContent=s.path?'Storage: '+s.path:'';
@@ -240,14 +320,10 @@ window.onNative=m=>{
   else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
   else if(m.type==='toast')toast(m.msg);
-  else if(m.type==='ocr_start'){const o=$('dstb');resultUI(false);o.className='out';o.innerHTML='<div class="busy"><span class="spin"></span>Reading text from picture…</div>'}
-  else if(m.type==='ocr_cancel'){resetOut()}
-  else if(m.type==='ocr'){
-    if(m.error)toast('Could not read the picture: '+m.error);
-    else if(!m.text.trim())toast('No text found in the picture');
-    if(!m.text.trim()){resetOut();return}
-    $('in').value=m.text;autosize();setDir('auto');go();
-  }
+  else if(m.type==='ocr_start'){scanLoading()}
+  else if(m.type==='ocr_cancel'){}
+  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);scanFail()}
+  else if(m.type==='scan_result'){scanShow(m)}
 };
 
 function resetOut(){const o=$('dstb');resultUI(false);$('src').hidden=true;last={};o.className='out placeholder';o.textContent='Your translation appears here.'}
@@ -285,8 +361,8 @@ function say(which){
   const t=which==='dst'?last.plain:last.input;if(!t)return;
   Native.speak(t,zh?'zh-CN':'en-US');
 }
-function copy(){
-  const t=last.plain;if(!t)return;
+function copy(text){
+  const t=text||last.plain;if(!t)return;
   const done=()=>toast('Copied');
   if(navigator.clipboard)navigator.clipboard.writeText(t).then(done,fallback);else fallback();
   function fallback(){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();done()}
@@ -297,11 +373,118 @@ function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.mi
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setDir(b.dataset.d));
 $('in').addEventListener('input',autosize);
 $('clr').onclick=()=>{$('in').value='';autosize();$('in').focus()};
-$('go').onclick=go;$('swap').onclick=swap;$('cam').onclick=()=>Native.scan('camera');$('gal').onclick=()=>Native.scan('gallery');$('cp').onclick=copy;
+$('go').onclick=go;$('swap').onclick=swap;$('cam').onclick=()=>startScan('camera');$('gal').onclick=()=>startScan('gallery');$('cp').onclick=copy;
 const openLang=()=>{langFromTr=true;show('lang')};
 $('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');
 $('grant').onclick=()=>Native.openStorageSettings();
 document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
+
+/* ================= Scan: tap text in a picture to translate it in place ================= */
+let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
+const ZOOMS=[1,1.5,2,3,4];
+function startScan(src){
+  if(!st.ocr.some(p=>p.installed)){toast('Download a text recognition pack first.');langFromTr=true;show('lang');return}
+  Native.scan(src);
+}
+function scanLoading(){
+  show('scan');$('sheet').hidden=true;
+  $('scBusy').hidden=false;$('vwrap').hidden=true;$('scTools').hidden=true;$('scHint').textContent='';
+}
+function scanFail(){$('scBusy').hidden=true;$('scHint').textContent=scan.url?'Tap highlighted text to translate it.':'Could not read that picture. Try another.';$('vwrap').hidden=!scan.url;$('scTools').hidden=!scan.regions.length}
+function scanShow(m){
+  scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
+  $('scBusy').hidden=true;$('sheet').hidden=true;pad();
+  const img=$('scImg');img.onload=()=>{buildBoxes();refitAll()};img.src=m.url;
+  $('vwrap').hidden=false;$('scTools').hidden=!scan.regions.length;
+  $('scHint').textContent=scan.regions.length?'Tap highlighted text to translate it.':'No text found. Try a clearer or closer photo.';
+  setZoom(1);
+}
+function buildBoxes(){
+  const stage=$('stage');stage.querySelectorAll('.rg').forEach(e=>e.remove());
+  scan.regions.forEach((r,i)=>{
+    const d=document.createElement('div');d.className='rg';d.dataset.i=i;
+    d.style.left=(100*r.x/scan.w)+'%';d.style.top=(100*r.y/scan.h)+'%';
+    d.style.width=(100*r.w/scan.w)+'%';d.style.height=(100*r.h/scan.h)+'%';
+    stage.appendChild(d);
+  });
+}
+const boxEl=i=>$('stage').querySelector(`.rg[data-i="${i}"]`);
+function fit(el,r){
+  const rt=el.querySelector('.rt');if(!rt||rt.classList.contains('wait'))return;
+  const H=el.clientHeight;
+  const run=()=>{let fs=Math.max(10,Math.min(H/Math.max(r.lines,1)*.78,44));rt.style.fontSize=fs+'px';
+    while(fs>9&&rt.scrollHeight>H+4){fs-=1;rt.style.fontSize=fs+'px'}return fs};
+  rt.classList.remove('nopy');
+  const fs=run();
+  if(r.cache&&r.cache.zh&&fs<=11&&rt.scrollHeight>H+4){rt.classList.add('nopy');run()}   // no room: pinyin is in the sheet
+}
+function updateRegion(i){
+  const r=scan.regions[i],el=boxEl(i);if(!el)return;
+  el.className='rg'+(scan.sel===i?' sel':'')+(r.show&&r.cache?' tr':'');
+  if(r.show&&r.cache)el.innerHTML=`<div class="rt">${r.cache.zh?`<div class="zh">${cells(r.cache.text)}</div>`:esc(r.cache.text)}</div>`;
+  else if(r.busy)el.innerHTML='<div class="rt wait"><span class="spin sm"></span></div>';
+  else el.innerHTML='';
+  if(r.show&&r.cache)fit(el,r);
+}
+function refitAll(){scan.regions.forEach((_,i)=>updateRegion(i))}
+function setZoom(z){
+  scan.zoom=z;$('stage').style.width=(z*100)+'%';$('zLbl').textContent=Math.round(z*100)+'%';
+  requestAnimationFrame(refitAll);
+}
+function pad(){const sh=$('sheet');$('vScan').style.paddingBottom=sh.hidden?'':(sh.offsetHeight+16)+'px'}
+function showSheet(i){
+  const r=scan.regions[i],sh=$('sheet');
+  if(i<0||!r){sh.hidden=true;pad();return}
+  $('shOrig').innerHTML=HAN.test(r.text)?`<div class="zh">${cells(r.text)}</div>`:esc(r.text);
+  const t=$('shTr');
+  if(r.cache)t.innerHTML=r.cache.zh?`<div class="zh">${cells(r.cache.text)}</div>`:esc(r.cache.text);
+  else if(r.busy)t.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>';
+  else t.innerHTML='<span class="mut">Tap the text to translate it.</span>';
+  sh.hidden=false;pad();
+}
+function select(i){
+  const prev=scan.sel;scan.sel=i;
+  if(prev>=0&&prev!==i)updateRegion(prev);
+  if(i>=0)updateRegion(i);
+  showSheet(i);
+}
+function translateRegion(i,quiet){
+  const r=scan.regions[i];if(r.busy||r.cache)return Promise.resolve(true);
+  const dir=HAN.test(r.text)?'zh-en':'en-zh';
+  if(!installed(dir.replace('-','_'))){if(!quiet)toast('Download the '+(dir==='en-zh'?'English → 中文':'中文 → English')+' pack (Languages) first.');return Promise.resolve(false)}
+  r.busy=true;updateRegion(i);
+  return new Promise(res=>{
+    const id=++rid;reqs[id]=m=>{
+      r.busy=false;
+      if(m.error){toast(m.error)}else{r.cache={text:m.text,zh:dir==='en-zh'};r.show=true}
+      updateRegion(i);if(scan.sel===i)showSheet(i);res(true);
+    };
+    Native.translate(id,dir,r.text);
+  });
+}
+$('stage').addEventListener('click',e=>{
+  const el=e.target.closest('.rg');if(!el)return;
+  const i=+el.dataset.i,r=scan.regions[i];
+  if(scan.sel===i&&r.cache){r.show=!r.show;updateRegion(i);showSheet(i);return}   // tap again: original <-> translation
+  select(i);
+  if(r.cache){r.show=true;updateRegion(i)}else translateRegion(i);
+});
+$('scAll').onclick=async()=>{
+  let skipped=false;
+  for(let i=0;i<scan.regions.length;i++){if(await translateRegion(i,true)===false)skipped=true}
+  if(skipped)toast('Some text was skipped: its language pack isn’t downloaded.');
+};
+$('scOrig').onclick=()=>{scan.regions.forEach((r,i)=>{r.show=false;updateRegion(i)});if(scan.sel>=0)showSheet(scan.sel)};
+$('zIn').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.min(k+1,ZOOMS.length-1)])};
+$('zOut').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.max(k-1,0)])};
+$('shClose').onclick=()=>select(-1);
+$('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text,HAN.test(r.text)?'zh-CN':'en-US')};
+$('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.speak(r.cache.text,r.cache.zh?'zh-CN':'en-US')};
+$('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
+$('scBack').onclick=()=>show('tr');
+$('scCam').onclick=()=>startScan('camera');$('scGal').onclick=()=>startScan('gallery');
+window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll()});
+
 refresh();autosize();show(anyInstalled()?'tr':'lang');
 </script></div></body></html>

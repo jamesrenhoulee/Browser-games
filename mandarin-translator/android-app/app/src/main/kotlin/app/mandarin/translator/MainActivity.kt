@@ -2,6 +2,10 @@ package app.mandarin.translator
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,10 +14,6 @@ import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import java.io.File
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -22,6 +22,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -35,9 +36,11 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
-    // --- picture -> text (OCR) ---
-    private val recognizer by lazy { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
-    private fun captureFile() = File(File(cacheDir, "captures").apply { mkdirs() }, "capture.jpg")
+    // --- picture -> text regions (OCR) ---
+    private lateinit var ocr: OcrEngine
+    private val ocrWorker = Executors.newSingleThreadExecutor()
+    private fun capturesDir() = File(cacheDir, "captures").apply { mkdirs() }
+    private fun captureFile() = File(capturesDir(), "capture.jpg")
     private fun captureUri(): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", captureFile())
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -47,31 +50,56 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) runOcr(uri) else emit(JSONObject().put("type", "ocr_cancel"))
     }
 
-    private fun isCjk(c: Char) = c in '\u3000'..'\u303f' || c in '\u3400'..'\u9fff' || c in '\uff00'..'\uffef'
-
-    /** Lines in a block are one paragraph: join with a space for Latin text, with nothing for Chinese. */
-    private fun blockText(b: Text.TextBlock): String {
-        val sb = StringBuilder()
-        for (l in b.lines.map { it.text.trim() }.filter { it.isNotEmpty() }) {
-            if (sb.isNotEmpty()) sb.append(if (isCjk(sb.last()) || isCjk(l.first())) "" else " ")
-            sb.append(l)
+    /** Decodes, applies EXIF rotation and downsizes so the long side is at most [maxSide]. */
+    private fun loadBitmap(uri: Uri, maxSide: Int = 2200): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide * 2) sample *= 2
+        val raw = contentResolver.openInputStream(uri)!!.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: throw IllegalStateException("Could not read the picture")
+        val orientation = try {
+            contentResolver.openInputStream(uri)!!.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+        val m = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(-90f); m.postScale(-1f, 1f) }
         }
-        return sb.toString()
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(raw.width, raw.height))
+        if (scale < 1f) m.postScale(scale, scale)
+        return if (m.isIdentity) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
     }
 
     private fun runOcr(uri: Uri) {
         emit(JSONObject().put("type", "ocr_start"))
-        try {
-            recognizer.process(InputImage.fromFilePath(this, uri))
-                .addOnSuccessListener { r ->
-                    val text = r.textBlocks.map { blockText(it) }.filter { it.isNotEmpty() }.joinToString("\n")
-                    emit(JSONObject().put("type", "ocr").put("text", text))
+        ocrWorker.execute {
+            try {
+                val bmp = loadBitmap(uri)
+                File(capturesDir(), "scan.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                val regions = JSONArray()
+                for (r in ocr.recognize(bmp)) {
+                    val pad = 3
+                    regions.put(JSONObject()
+                        .put("text", r.text).put("lines", r.lines)
+                        .put("x", maxOf(0, r.rect.left - pad)).put("y", maxOf(0, r.rect.top - pad))
+                        .put("w", minOf(bmp.width, r.rect.width() + 2 * pad))
+                        .put("h", minOf(bmp.height, r.rect.height() + 2 * pad)))
                 }
-                .addOnFailureListener { e ->
-                    emit(JSONObject().put("type", "ocr").put("text", "").put("error", e.message ?: e.toString()))
-                }
-        } catch (e: Exception) {
-            emit(JSONObject().put("type", "ocr").put("text", "").put("error", e.message ?: e.toString()))
+                emit(JSONObject().put("type", "scan_result")
+                    .put("url", "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}")
+                    .put("w", bmp.width).put("h", bmp.height).put("regions", regions))
+            } catch (e: Throwable) {
+                emit(JSONObject().put("type", "ocr_error").put("msg", e.message ?: e.toString()))
+            }
         }
     }
 
@@ -80,10 +108,13 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         models = ModelManager(this)
         translator = Translator(models)
+        ocr = OcrEngine(models)
         tts = TextToSpeech(this) { ttsReady = it == TextToSpeech.SUCCESS }
 
         val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/captures/", WebViewAssetLoader.InternalStoragePathHandler(this, capturesDir()))
+            .build()
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -173,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)
 
         @JavascriptInterface fun remove(id: String) {
-            translator.unload(id); models.remove(id)
+            translator.unload(id); if (id.startsWith("ocr_")) ocr.reset(); models.remove(id)
             emit(JSONObject().put("type", "removed").put("id", id))
         }
 
