@@ -42,14 +42,21 @@ button:disabled{opacity:.45;cursor:default}
 .card-b{padding:4px 16px 16px}
 
 /* segmented control */
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:var(--line);border-radius:14px}
-.seg button{height:40px;border-radius:10px;font-size:15px;font-weight:600;color:var(--mut);padding:0 6px}
+.dirrow{display:flex;gap:8px;align-items:stretch}
+.dirrow .seg{flex:1}
+.swap{flex:none;width:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--acc);box-shadow:var(--shadow)}
+.swap:active{filter:brightness(.94)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--line);border-radius:14px}
+.seg button{height:40px;border-radius:10px;font-size:14px;font-weight:600;color:var(--mut);padding:0 2px;overflow:hidden}
 .seg button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(15,23,42,.12)}
 
+@media(max-width:340px){.seg button{font-size:13px}}
 /* input */
 textarea{display:block;width:100%;min-height:128px;max-height:38vh;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:19px;line-height:1.5;padding:4px 16px 8px}
 textarea::placeholder{color:var(--mut)}
 .in-f{display:flex;align-items:center;gap:4px;padding:0 8px 8px 16px;color:var(--mut);font-size:13px}
+.in-f #cnt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.in-f .btn{color:var(--fg)}
 .in-f .sp{flex:1}
 
 /* output */
@@ -98,10 +105,13 @@ textarea::placeholder{color:var(--mut)}
     <button class="btn sm" id="toLang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>Languages</button>
   </div>
 
+  <div class="dirrow">
   <div class="seg" id="seg">
     <button data-d="auto" class="on">Auto</button>
-    <button data-d="en-zh">EN → 中文</button>
-    <button data-d="zh-en">中文 → EN</button>
+    <button data-d="en-zh">EN→中文</button>
+    <button data-d="zh-en">中文→EN</button>
+  </div>
+  <button class="swap" id="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></button>
   </div>
 
   <div class="card banner" id="noPacks" hidden>
@@ -111,7 +121,9 @@ textarea::placeholder{color:var(--mut)}
 
   <div class="card">
     <textarea id="in" rows="4" placeholder="Type or paste text…" autocomplete="off" autocapitalize="sentences"></textarea>
-    <div class="in-f"><span id="cnt">0</span><span class="sp"></span>
+    <div class="in-f"><span id="cnt"></span><span class="sp"></span>
+      <button class="btn sm" id="cam"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>Scan</button>
+      <button class="icon" id="gal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
       <button class="icon" id="clr" aria-label="Clear" hidden><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
@@ -228,8 +240,25 @@ window.onNative=m=>{
   else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
   else if(m.type==='toast')toast(m.msg);
+  else if(m.type==='ocr_start'){const o=$('dstb');resultUI(false);o.className='out';o.innerHTML='<div class="busy"><span class="spin"></span>Reading text from picture…</div>'}
+  else if(m.type==='ocr_cancel'){resetOut()}
+  else if(m.type==='ocr'){
+    if(m.error)toast('Could not read the picture: '+m.error);
+    else if(!m.text.trim())toast('No text found in the picture');
+    if(!m.text.trim()){resetOut();return}
+    $('in').value=m.text;autosize();setDir('auto');go();
+  }
 };
 
+function resetOut(){const o=$('dstb');resultUI(false);$('src').hidden=true;last={};o.className='out placeholder';o.textContent='Your translation appears here.'}
+function swap(){
+  const cur=dirSel!=='auto'?dirSel:(last.direction||(HAN.test($('in').value)?'zh-en':'en-zh'));
+  const next=cur==='en-zh'?'zh-en':'en-zh';
+  if(!installed(next.replace('-','_'))){toast('Download the '+(next==='en-zh'?'English → 中文':'中文 → English')+' pack first (Languages)');return}
+  setDir(next);
+  if(last.plain){$('in').value=last.plain;autosize();go()}   // translation becomes the new input
+  else resetOut();
+}
 function resultUI(on){$('cp').hidden=!on;$('spk').hidden=!on}
 function go(){
   const text=$('in').value.trim();if(!text)return;
@@ -263,12 +292,12 @@ function copy(){
   function fallback(){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();done()}
 }
 function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,window.innerHeight*.38)+'px';
-  $('cnt').textContent=t.value.length?t.value.length+' characters':'';$('clr').hidden=!t.value}
+  $('cnt').textContent=t.value.length?t.value.length+' chars':'';$('clr').hidden=!t.value}
 
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setDir(b.dataset.d));
 $('in').addEventListener('input',autosize);
 $('clr').onclick=()=>{$('in').value='';autosize();$('in').focus()};
-$('go').onclick=go;$('cp').onclick=copy;
+$('go').onclick=go;$('swap').onclick=swap;$('cam').onclick=()=>Native.scan('camera');$('gal').onclick=()=>Native.scan('gallery');$('cp').onclick=copy;
 const openLang=()=>{langFromTr=true;show('lang')};
 $('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');

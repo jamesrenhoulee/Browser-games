@@ -7,6 +7,14 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import java.io.File
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -26,6 +34,46 @@ class MainActivity : AppCompatActivity() {
     private val downloader = Executors.newCachedThreadPool()      // downloads
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+
+    // --- picture -> text (OCR) ---
+    private val recognizer by lazy { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
+    private fun captureFile() = File(File(cacheDir, "captures").apply { mkdirs() }, "capture.jpg")
+    private fun captureUri(): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", captureFile())
+
+    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) runOcr(captureUri()) else emit(JSONObject().put("type", "ocr_cancel"))
+    }
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runOcr(uri) else emit(JSONObject().put("type", "ocr_cancel"))
+    }
+
+    private fun isCjk(c: Char) = c in '\u3000'..'\u303f' || c in '\u3400'..'\u9fff' || c in '\uff00'..'\uffef'
+
+    /** Lines in a block are one paragraph: join with a space for Latin text, with nothing for Chinese. */
+    private fun blockText(b: Text.TextBlock): String {
+        val sb = StringBuilder()
+        for (l in b.lines.map { it.text.trim() }.filter { it.isNotEmpty() }) {
+            if (sb.isNotEmpty()) sb.append(if (isCjk(sb.last()) || isCjk(l.first())) "" else " ")
+            sb.append(l)
+        }
+        return sb.toString()
+    }
+
+    private fun runOcr(uri: Uri) {
+        emit(JSONObject().put("type", "ocr_start"))
+        try {
+            recognizer.process(InputImage.fromFilePath(this, uri))
+                .addOnSuccessListener { r ->
+                    val text = r.textBlocks.map { blockText(it) }.filter { it.isNotEmpty() }.joinToString("\n")
+                    emit(JSONObject().put("type", "ocr").put("text", text))
+                }
+                .addOnFailureListener { e ->
+                    emit(JSONObject().put("type", "ocr").put("text", "").put("error", e.message ?: e.toString()))
+                }
+        } catch (e: Exception) {
+            emit(JSONObject().put("type", "ocr").put("text", "").put("error", e.message ?: e.toString()))
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +155,18 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 if (msg != null) emit(JSONObject().put("type", "toast").put("msg", msg))
+            }
+        }
+
+        @JavascriptInterface fun scan(source: String) {
+            runOnUiThread {
+                try {
+                    if (source == "camera") { captureFile().delete(); takePicture.launch(captureUri()) }
+                    else pickImage.launch("image/*")
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Couldn't open the camera or gallery.", Toast.LENGTH_LONG).show()
+                    emit(JSONObject().put("type", "ocr_cancel"))
+                }
             }
         }
 

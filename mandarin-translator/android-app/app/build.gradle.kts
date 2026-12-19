@@ -47,4 +47,6 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // On-device OCR (bundled model, no Play Services needed). Reads Chinese and Latin text.
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
 }
