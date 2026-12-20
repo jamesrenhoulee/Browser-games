@@ -46,6 +46,18 @@ button:disabled{opacity:.45;cursor:default}
 .dirrow .seg{flex:1}
 .swap{flex:none;width:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--acc);box-shadow:var(--shadow)}
 .swap:active{filter:brightness(.94)}
+.sel{position:relative;flex:1;min-width:0}
+.sel select{appearance:none;-webkit-appearance:none;width:100%;height:52px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font:inherit;font-size:16px;font-weight:600;padding:0 40px 0 16px;box-shadow:var(--shadow);text-overflow:ellipsis}
+.sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.hist{margin-top:24px}
+.hist-h{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.hist-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.hi{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px 16px;cursor:pointer}
+.hi .hs{color:var(--mut);font-size:15px;margin-bottom:8px;overflow-wrap:anywhere}
+.hi .hd{font-size:18px;overflow-wrap:anywhere}
+.hi .zh{gap:6px 1px}
+.hi .c b{font-size:20px}.hi .c i{font-size:11px}.hi .c.o b{font-size:16px}
+.hi .hs .c b{font-size:16px}.hi .hs .c i{font-size:10px}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--line);border-radius:14px}
 .seg button{height:40px;border-radius:10px;font-size:14px;font-weight:600;color:var(--mut);padding:0 2px;overflow:hidden}
 .seg button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(15,23,42,.12)}
@@ -145,11 +157,7 @@ textarea::placeholder{color:var(--mut)}
   </div>
 
   <div class="dirrow">
-  <div class="seg" id="seg">
-    <button data-d="auto" class="on">Auto</button>
-    <button data-d="en-zh">EN→中文</button>
-    <button data-d="zh-en">中文→EN</button>
-  </div>
+  <div class="sel"><select id="dirSelect" aria-label="Language pair"></select><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
   <button class="swap" id="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></button>
   </div>
 
@@ -180,6 +188,12 @@ textarea::placeholder{color:var(--mut)}
       <button class="icon" id="cp" aria-label="Copy" hidden><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
       <button class="icon acc" data-say="dst" id="spk" aria-label="Listen" hidden><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
     <div class="card-b"><div id="dstb" class="out placeholder">Your translation appears here.</div></div>
+  </div>
+
+  <div class="hist" id="hist" hidden>
+    <div class="hist-h"><span class="lbl">History</span>
+      <button class="icon" id="histClr" aria-label="Clear history"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
+    <div id="histList"></div>
   </div>
 </section>
 
@@ -278,16 +292,33 @@ window.goBack=()=>{
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
 
-function setDir(d){
-  dirSel=d;
-  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.d===d));
-}
+const PAIRS=[['en-zh','English → 中文'],['zh-en','中文 → English']];
+function setDir(d){dirSel=d;$('dirSelect').value=d}
 function renderTr(){
-  document.querySelectorAll('#seg button').forEach(b=>{
-    b.disabled=b.dataset.d!=='auto'&&!installed(b.dataset.d.replace('-','_'));
-  });
-  if(dirSel!=='auto'&&!installed(dirSel.replace('-','_')))setDir('auto');
+  const sel=$('dirSelect');
+  const opts=[['auto','Auto-detect'],...PAIRS.filter(p=>installed(p[0].replace('-','_')))];
+  sel.innerHTML=opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
+  if(!opts.some(o=>o[0]===dirSel))dirSel='auto';
+  sel.value=dirSel;
   $('noPacks').hidden=anyInstalled();
+}
+/* History (stored on device) */
+let hist=[];try{hist=JSON.parse(localStorage.getItem('hist')||'[]')}catch(e){}
+function histSave(){try{localStorage.setItem('hist',JSON.stringify(hist))}catch(e){}}
+function histAdd(dir,input,out){
+  hist=hist.filter(h=>!(h.d===dir&&h.i===input));
+  hist.unshift({d:dir,i:input,o:out});hist=hist.slice(0,50);histSave();renderHist();
+}
+function renderHist(){
+  $('hist').hidden=!hist.length;
+  const box=$('histList');box.innerHTML='';
+  hist.forEach((h,k)=>{
+    const zhSrc=h.d==='zh-en';
+    const d=document.createElement('button');d.className='card hi';
+    d.innerHTML=`<div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhSrc?esc(h.o):cells(h.o)}</div></div>`;
+    d.onclick=()=>{setDir(h.d);$('in').value=h.i;autosize();showResult(h.d,h.i,h.o);window.scrollTo(0,0)};
+    box.appendChild(d);
+  });
 }
 function packCard(p,box){
   const b=busy[p.id],d=document.createElement('div');d.className='card pack';
@@ -348,13 +379,16 @@ function go(){
   const id=++rid;reqs[id]=r=>{
     $('go').disabled=false;
     if(r.error){out.className='out err';out.textContent=r.error;return}
-    last={direction:dir,plain:r.text,input:text};const zh=dir==='en-zh';
-    $('src').hidden=zh;if(!zh)$('srcb').innerHTML=cells(text);
-    if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(r.text)}</div>`}
-    else{out.className='out';out.textContent=r.text}
-    resultUI(true);
+    showResult(dir,text,r.text);histAdd(dir,text,r.text);
   };
   Native.translate(id,dir,text);
+}
+function showResult(dir,text,res){
+  const out=$('dstb');last={direction:dir,plain:res,input:text};const zh=dir==='en-zh';
+  $('src').hidden=zh;if(!zh)$('srcb').innerHTML=cells(text);
+  if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(res)}</div>`}
+  else{out.className='out';out.textContent=res}
+  resultUI(true);
 }
 function say(which){
   const zh=last.direction==='en-zh'?which==='dst':which==='src';
@@ -370,7 +404,9 @@ function copy(text){
 function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,window.innerHeight*.38)+'px';
   $('cnt').textContent=t.value.length?t.value.length+' chars':'';$('clr').hidden=!t.value}
 
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>setDir(b.dataset.d));
+$('dirSelect').onchange=e=>{dirSel=e.target.value};
+$('histClr').onclick=()=>{if(confirm('Clear all history?')){hist=[];histSave();renderHist()}};
+renderHist();
 $('in').addEventListener('input',autosize);
 $('clr').onclick=()=>{$('in').value='';autosize();$('in').focus()};
 $('go').onclick=go;$('swap').onclick=swap;$('cam').onclick=()=>startScan('camera');$('gal').onclick=()=>startScan('gallery');$('cp').onclick=copy;
