@@ -88,11 +88,12 @@ class MainActivity : AppCompatActivity() {
                 val regions = JSONArray()
                 for (r in ocr.recognize(bmp)) {
                     val pad = 3
+                    val x = maxOf(0, r.left - pad); val y = maxOf(0, r.top - pad)
                     regions.put(JSONObject()
                         .put("text", r.text).put("lines", r.lines)
-                        .put("x", maxOf(0, r.rect.left - pad)).put("y", maxOf(0, r.rect.top - pad))
-                        .put("w", minOf(bmp.width, r.rect.width() + 2 * pad))
-                        .put("h", minOf(bmp.height, r.rect.height() + 2 * pad)))
+                        .put("x", x).put("y", y)
+                        .put("w", minOf(bmp.width, r.right + pad) - x)
+                        .put("h", minOf(bmp.height, r.bottom + pad) - y))
                 }
                 emit(JSONObject().put("type", "scan_result")
                     .put("url", "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}")

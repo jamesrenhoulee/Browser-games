@@ -15,13 +15,13 @@ import java.util.zip.ZipInputStream
 
 data class Pack(val id: String, val label: String, val url: String)
 
-/** A Tesseract language file used for reading text in pictures. */
-data class OcrPack(val id: String, val code: String, val label: String, val url: String)
+/** The PaddleOCR models used for reading text in pictures (one pack made of several files). */
+data class OcrPack(val id: String, val label: String, val desc: String, val files: List<Pair<String, String>>)
 
 /**
  * Downloads and locates the offline packs:
  *  - translation: Argos Translate packs (.argosmodel = zip with a CTranslate2 model + sentencepiece.model)
- *  - text recognition: Tesseract .traineddata files
+ *  - text recognition: PaddleOCR (PP-OCR) ONNX detection + recognition models
  *
  * Packs live in /sdcard/Translator when "All files access" is granted, so they survive
  * uninstall/reinstall; otherwise in the app's private folder (survives updates only).
@@ -32,15 +32,15 @@ class ModelManager(private val ctx: Context) {
             Pack("en_zh", "English → 中文", "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel"),
             Pack("zh_en", "中文 → English", "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel"),
         )
-        // English: the small "fast" model is plenty. Chinese: the "best" model is much more accurate on characters.
+        // PP-OCRv3 (Apache-2.0) ONNX models, republished as release assets of this repo by the CI workflow.
+        private const val OCR_BASE = "https://github.com/jamesrenhoulee/Browser-games/releases/download/ocr-models/"
         val OCR_PACKS = listOf(
-            OcrPack("ocr_eng", "eng", "English text",
-                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata"),
-            OcrPack("ocr_chi_sim", "chi_sim", "Chinese text",
-                "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/chi_sim.traineddata"),
+            OcrPack("ocr_ppocr", "Text in photos", "Chinese + English · about 13 MB", listOf(
+                "det.onnx" to OCR_BASE + "ch_PP-OCRv3_det_infer.onnx",
+                "rec.onnx" to OCR_BASE + "ch_PP-OCRv3_rec_infer.onnx")),
         )
         private const val INDEX_URL = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
-        private const val MIN_OCR_BYTES = 1_000_000L
+        private val OCR_MIN_BYTES = mapOf("det.onnx" to 1_000_000L, "rec.onnx" to 5_000_000L)
     }
 
     private val cancels = ConcurrentHashMap<String, AtomicBoolean>()
@@ -69,28 +69,25 @@ class ModelManager(private val ctx: Context) {
 
     // ---------------------------------------------------------------- OCR packs
 
-    private fun ocrFile(root: File, code: String) = File(File(root, "ocr"), "$code.traineddata")
+    private fun ocrDir(root: File, pack: OcrPack) = File(File(root, "ocr"), pack.id)
 
-    fun locateOcr(code: String): File? =
-        roots().map { ocrFile(it, code) }.firstOrNull { it.isFile && it.length() > MIN_OCR_BYTES }
+    private fun ocrComplete(dir: File, pack: OcrPack) =
+        pack.files.all { (name, _) -> File(dir, name).let { it.isFile && it.length() > OCR_MIN_BYTES.getValue(name) } }
+
+    fun ocrInstalled(pack: OcrPack = OCR_PACKS[0]) = roots().any { ocrComplete(ocrDir(it, pack), pack) }
 
     /**
-     * Tesseract needs a real directory laid out as <dir>/tessdata/<lang>.traineddata.
-     * The files are small, so installed ones are mirrored into private storage here.
-     * Returns (dir, "chi_sim+eng") or null if nothing is installed.
+     * ONNX Runtime loads models by path; the files are small so installed ones are mirrored into
+     * private storage first (avoids any shared-storage permission edge cases). Returns (det, rec).
      */
-    fun tessData(): Pair<File, String>? {
-        val codes = OCR_PACKS.map { it.code }.filter { locateOcr(it) != null }
-            .sortedBy { if (it == "chi_sim") 0 else 1 }
-        if (codes.isEmpty()) return null
-        val td = File(ctx.filesDir, "tess/tessdata").apply { mkdirs() }
-        for (c in codes) {
-            val src = locateOcr(c)!!
-            val dst = File(td, "$c.traineddata")
-            if (!dst.exists() || dst.length() != src.length()) src.copyTo(dst, overwrite = true)
+    fun ocrFiles(pack: OcrPack = OCR_PACKS[0]): Pair<File, File>? {
+        val src = roots().map { ocrDir(it, pack) }.firstOrNull { ocrComplete(it, pack) } ?: return null
+        val dst = File(ctx.filesDir, "ocr/${pack.id}").apply { mkdirs() }
+        for ((name, _) in pack.files) {
+            val from = File(src, name); val to = File(dst, name)
+            if (!to.exists() || to.length() != from.length()) from.copyTo(to, overwrite = true)
         }
-        td.listFiles()?.filter { it.name.removeSuffix(".traineddata") !in codes }?.forEach { it.delete() }
-        return td.parentFile!! to codes.joinToString("+")
+        return File(dst, "det.onnx") to File(dst, "rec.onnx")
     }
 
     // ---------------------------------------------------------------- status / remove / cancel
@@ -101,7 +98,7 @@ class ModelManager(private val ctx: Context) {
             packs.put(JSONObject().put("id", p.id).put("label", p.label).put("installed", locate(p.id) != null))
         val ocr = JSONArray()
         for (p in OCR_PACKS)
-            ocr.put(JSONObject().put("id", p.id).put("label", p.label).put("installed", locateOcr(p.code) != null))
+            ocr.put(JSONObject().put("id", p.id).put("label", p.label).put("desc", p.desc).put("installed", ocrInstalled(p)))
         return JSONObject().put("packs", packs).put("ocr", ocr).put("storage", JSONObject()
             .put("path", writeRoot().absolutePath)
             .put("shared", sharedGranted()))
@@ -112,8 +109,9 @@ class ModelManager(private val ctx: Context) {
     fun remove(id: String) {
         val ocr = OCR_PACKS.firstOrNull { it.id == id }
         for (root in roots()) {
-            if (ocr != null) ocrFile(root, ocr.code).delete() else File(root, id).deleteRecursively()
+            if (ocr != null) ocrDir(root, ocr).deleteRecursively() else File(root, id).deleteRecursively()
         }
+        if (ocr != null) File(ctx.filesDir, "ocr/${ocr.id}").deleteRecursively()
     }
 
     // ---------------------------------------------------------------- downloads
@@ -136,12 +134,13 @@ class ModelManager(private val ctx: Context) {
     } catch (_: Exception) { p.url }
 
     /** Streams [url] into [dest], reporting progress. Throws on failure or cancel. */
-    private fun fetch(url: String, dest: File, flag: AtomicBoolean, progress: (String, Long, Long) -> Unit) {
+    private fun fetch(url: String, dest: File, flag: AtomicBoolean, offset: Long = 0, grandTotal: Long = 0,
+                      progress: (String, Long, Long) -> Unit) {
         progress("Connecting", 0, 0)
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000; conn.readTimeout = 30000
         if (conn.responseCode !in 200..299) throw IllegalStateException("Server returned HTTP ${conn.responseCode}")
-        val total = conn.contentLengthLong
+        val total = if (grandTotal > 0) grandTotal else conn.contentLengthLong
         conn.inputStream.use { input ->
             FileOutputStream(dest).use { out ->
                 val buf = ByteArray(64 * 1024); var done = 0L; var last = 0L
@@ -149,12 +148,18 @@ class ModelManager(private val ctx: Context) {
                     if (flag.get()) throw InterruptedException("Cancelled")
                     val n = input.read(buf); if (n < 0) break
                     out.write(buf, 0, n); done += n
-                    if (done - last > 256 * 1024) { progress("Downloading", done, total); last = done }
+                    if (done - last > 256 * 1024) { progress("Downloading", offset + done, total); last = done }
                 }
-                progress("Downloading", done, total)
+                progress("Downloading", offset + done, total)
             }
         }
     }
+
+    private fun contentLength(url: String): Long = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "HEAD"; c.connectTimeout = 8000; c.readTimeout = 8000
+        c.contentLengthLong.coerceAtLeast(0)
+    } catch (_: Exception) { 0L }
 
     /** Blocking. [progress] gets (stage, bytesDone, bytesTotal). Throws on failure/cancel. */
     fun download(id: String, progress: (String, Long, Long) -> Unit) {
@@ -162,15 +167,24 @@ class ModelManager(private val ctx: Context) {
         val root = writeRoot()
         val ocr = OCR_PACKS.firstOrNull { it.id == id }
         if (ocr != null) {
-            val dir = File(root, "ocr").apply { mkdirs() }
-            val part = File(dir, "${ocr.code}.part")
+            val tmp = File(root, "ocr/${ocr.id}.tmp")
             try {
-                fetch(ocr.url, part, flag, progress)
-                if (part.length() < MIN_OCR_BYTES) throw IllegalStateException("Downloaded file looks incomplete")
-                val dest = ocrFile(root, ocr.code)
-                dest.delete()
-                if (!part.renameTo(dest)) throw IllegalStateException("Could not move file into place")
-            } finally { part.delete(); cancels.remove(id) }
+                progress("Connecting", 0, 0)
+                val sizes = ocr.files.map { contentLength(it.second) }
+                val grand = if (sizes.all { it > 0 }) sizes.sum() else 0L
+                tmp.deleteRecursively(); tmp.mkdirs()
+                var offset = 0L
+                for ((i, f) in ocr.files.withIndex()) {
+                    val (name, url) = f
+                    fetch(url, File(tmp, name), flag, offset, grand, progress)
+                    if (File(tmp, name).length() <= OCR_MIN_BYTES.getValue(name))
+                        throw IllegalStateException("Downloaded $name looks incomplete")
+                    offset += sizes[i]
+                }
+                val dest = ocrDir(root, ocr)
+                dest.deleteRecursively(); dest.parentFile?.mkdirs()
+                if (!tmp.renameTo(dest)) throw IllegalStateException("Could not move files into place")
+            } finally { tmp.deleteRecursively(); cancels.remove(id) }
             return
         }
 

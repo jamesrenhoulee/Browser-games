@@ -41,12 +41,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    packaging { jniLibs { useLegacyPackaging = false } }
+    packaging { jniLibs { useLegacyPackaging = false; pickFirsts += "**/libc++_shared.so" } }
 }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    // Tesseract OCR engine only (~ few MB). Language data is downloaded by the app, not bundled.
-    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    // ONNX Runtime runs the PaddleOCR models. The models themselves are downloaded by the app, not bundled.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
 }

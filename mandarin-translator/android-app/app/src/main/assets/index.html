@@ -193,7 +193,7 @@ textarea::placeholder{color:var(--mut)}
   <h2 class="sec">Translation</h2>
   <div id="packs"></div>
   <h2 class="sec">Text recognition</h2>
-  <p class="lead sm">Reads text in photos. Download the languages you want to scan.</p>
+  <p class="lead sm">Lets Scan read Chinese and English text in photos.</p>
   <div id="ocrPacks"></div>
 
   <div class="card note" id="storWarn" hidden>
@@ -293,7 +293,7 @@ function packCard(p,box){
   const b=busy[p.id],d=document.createElement('div');d.className='card pack';
   const status=b?`<span class="chip">${esc(b.text)}</span>`
     :p.installed?`<span class="chip ok">${ICON.check}Installed</span>`:`<span class="chip">Not downloaded</span>`;
-  d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${status}</div><div class="act"></div>`+
+  d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${p.desc&&!b&&!p.installed?`<div class="chip">${esc(p.desc)}</div><br>`:''}${status}</div><div class="act"></div>`+
     (b?`<div class="bar ${b.pct==null?'ind':''}"><i style="width:${b.pct==null?40:b.pct}%"></i></div>`:'');
   const btn=document.createElement('button');
   if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}

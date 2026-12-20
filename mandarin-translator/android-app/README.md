@@ -2,7 +2,7 @@
 
 Kotlin + WebView UI; translation runs natively via **CTranslate2 + SentencePiece** (the same engine and models Argos Translate uses), cross-compiled with the NDK for `arm64-v8a`. Pinyin is added in the UI with pinyin-pro.
 
-- **Models are not in the APK.** The *Languages* screen downloads the Argos en→zh / zh→en translation packs and the Tesseract text-recognition packs (English ~4 MB, Chinese ~13 MB). One-time, needs internet.
+- **Models are not in the APK.** The *Languages* screen downloads the Argos en→zh / zh→en translation packs and the PaddleOCR (PP-OCRv3, ONNX Runtime) text-in-photos pack (Chinese + English, ~13 MB; hosted as release `ocr-models`). One-time, needs internet.
 - **Scan:** take or pick a photo; text regions are outlined. Tap one to highlight it and see the translation (with pinyin) replace it in place; tap again to flip back. Pinch-free zoom buttons let you reach small text.
 - **Packs survive reinstall** if you grant “All files access”: they're stored in `/sdcard/Translator/`. Otherwise they're in app-private storage (kept across updates, lost on uninstall).
 - Needs Android 11+ (minSdk 30), arm64 phone.

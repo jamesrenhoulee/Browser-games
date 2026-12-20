@@ -2,10 +2,7 @@ pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
-    repositories {
-        google(); mavenCentral()
-        maven("https://jitpack.io") { content { includeGroupByRegex("cz\\.adaptech.*|com\\.github\\..*") } }
-    }
+    repositories { google(); mavenCentral() }
 }
 rootProject.name = "mandarin-translator"
 include(":app")

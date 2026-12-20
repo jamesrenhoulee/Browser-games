@@ -32,6 +32,17 @@ jobs:
       - name: Fetch CTranslate2 + SentencePiece sources
         run: scripts/fetch-native-deps.sh
 
+      - name: Publish OCR models (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-ocr-models.sh
+
+      - name: Verify OCR model URLs
+        run: |
+          for f in det rec; do
+            curl -fsSL -o /dev/null -w "$f %{http_code}\n" "https://github.com/${{ github.repository }}/releases/download/ocr-models/ch_PP-OCRv3_${f}_infer.onnx"
+          done
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
