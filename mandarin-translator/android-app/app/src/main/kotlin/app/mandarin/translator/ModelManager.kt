@@ -192,7 +192,7 @@ class ModelManager(private val ctx: Context) {
         val part = File(root, "$id.argosmodel.part")
         val tmp = File(root, "$id.tmp")
         try {
-            fetch(resolveUrl(pack), part, flag, progress)
+            fetch(resolveUrl(pack), part, flag, progress = progress)
             progress("Unpacking", 0, 0)
             tmp.deleteRecursively(); tmp.mkdirs()
             unzip(part, tmp, flag)
