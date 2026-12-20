@@ -419,6 +419,11 @@ class PaddleOcr(
          *  1. pieces on the same row (PP-OCR splits at script changes: "欢迎光临" | "Welcome") are merged;
          *  2. consecutive rows of similar size, close together and aligned are merged into a paragraph.
          */
+        private fun isCjk(l: OcrLine): Boolean {
+            val t = l.text.filter { !it.isWhitespace() }
+            return t.isNotEmpty() && t.count { isCjk(it) } * 2 >= t.length
+        }
+
         fun groupIntoRegions(input: List<OcrLine>): List<OcrRegion> {
             if (input.isEmpty()) return emptyList()
             // 1) same-row merge
@@ -429,7 +434,7 @@ class PaddleOcr(
                     val r = rows[i]
                     val sameRow = abs(r.cy - ln.cy) <= 0.5f * min(r.lh, ln.lh)
                     val gapX = max(ln.left - r.right, r.left - ln.right)
-                    if (sameRow && gapX <= 1.2f * max(r.lh, ln.lh)) {
+                    if (sameRow && isCjk(r) == isCjk(ln) && gapX <= 0.5f * max(r.lh, ln.lh)) {
                         val (a, b) = if (ln.left >= r.left) r to ln else ln to r
                         rows[i] = OcrLine(min(r.left, ln.left), min(r.top, ln.top), max(r.right, ln.right),
                             max(r.bottom, ln.bottom), join(a.text, b.text), min(r.conf, ln.conf), max(r.lh, ln.lh))
@@ -448,12 +453,15 @@ class PaddleOcr(
                 for (g in groups) {
                     val p = g.last
                     val hr = ln.lh.toFloat() / p.lh
-                    if (hr < 0.75f || hr > 1.35f) continue
+                    if (hr < 0.8f || hr > 1.25f) continue
+                    if ((p.text.trimEnd().lastOrNull() ?: ' ') in "。！？!?") continue   // sentence ended: next line is a new phrase
+                    if (isCjk(ln) != isCjk(p)) continue   // never merge across scripts (e.g. a bilingual sign)
+                    if ((ln.right - ln.left) > 1.3f * (p.right - p.left)) continue   // a paragraph line is not wider than the one above
                     val dy = ln.cy - p.cy
                     val gap = dy - (ln.lh + p.lh) / 2f
-                    if (dy < 0.6f * p.lh || gap > 0.9f * p.lh || gap < -0.3f * p.lh) continue
-                    val leftAligned = abs(ln.left - p.left) <= 1.5f * p.lh
-                    val centered = abs(ln.cx - p.cx) <= 1.5f * p.lh
+                    if (dy < 0.6f * p.lh || gap > 0.75f * p.lh || gap < -0.3f * p.lh) continue
+                    val leftAligned = abs(ln.left - p.left) <= 0.8f * p.lh
+                    val centered = abs(ln.cx - p.cx) <= 0.8f * p.lh
                     val overlapX = min(ln.right, p.right) - max(ln.left, p.left)
                     if (!(leftAligned || centered) || overlapX <= 0) continue
                     if (gap < bestGap) { bestGap = gap; best = g }
