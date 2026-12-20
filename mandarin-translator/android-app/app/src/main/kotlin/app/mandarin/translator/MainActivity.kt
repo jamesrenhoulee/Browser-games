@@ -11,7 +11,22 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
@@ -41,10 +56,86 @@ class MainActivity : AppCompatActivity() {
     private val ocrWorker = Executors.newSingleThreadExecutor()
     private fun capturesDir() = File(cacheDir, "captures").apply { mkdirs() }
     private fun captureFile() = File(capturesDir(), "capture.jpg")
-    private fun captureUri(): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", captureFile())
 
-    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) runOcr(captureUri()) else emit(JSONObject().put("type", "ocr_cancel"))
+    // --- in-app camera (live preview, one-tap capture, optional live translation) ---
+    private lateinit var preview: PreviewView
+    private var camProvider: ProcessCameraProvider? = null
+    private var imageCapture: ImageCapture? = null
+    private val analysisExec = Executors.newSingleThreadExecutor()
+    @Volatile private var liveOn = false
+    @Volatile private var liveBusy = false
+    private var lastLive = 0L
+
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startCamera() else {
+            emit(JSONObject().put("type", "toast").put("msg", "Camera permission is needed to scan."))
+            emit(JSONObject().put("type", "cam_denied"))
+        }
+    }
+
+    private fun startCamera() {
+        val fut = ProcessCameraProvider.getInstance(this)
+        fut.addListener({
+            try {
+                val provider = fut.get(); camProvider = provider
+                val pv = Preview.Builder().setTargetAspectRatio(AspectRatio.RATIO_4_3).build()
+                    .also { it.setSurfaceProvider(preview.surfaceProvider) }
+                val cap = ImageCapture.Builder().setTargetAspectRatio(AspectRatio.RATIO_4_3)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+                val an = ImageAnalysis.Builder().setTargetAspectRatio(AspectRatio.RATIO_4_3)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()
+                    .also { it.setAnalyzer(analysisExec) { img -> analyze(img) } }
+                imageCapture = cap
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, cap, an)
+                preview.visibility = android.view.View.VISIBLE
+            } catch (e: Throwable) {
+                emit(JSONObject().put("type", "toast").put("msg", "Couldn't start the camera: ${e.message}"))
+                emit(JSONObject().put("type", "cam_denied"))
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun stopCamera() {
+        liveOn = false
+        camProvider?.unbindAll(); imageCapture = null
+        if (::preview.isInitialized) preview.visibility = android.view.View.GONE
+    }
+
+    private fun analyze(img: ImageProxy) {
+        try {
+            val now = System.currentTimeMillis()
+            if (!liveOn || liveBusy || now - lastLive < 300) return
+            liveBusy = true
+            try {
+                val raw = img.toBitmap()
+                val m = Matrix().apply { postRotate(img.imageInfo.rotationDegrees.toFloat()) }
+                val rot = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+                val sc = minOf(1f, 960f / maxOf(rot.width, rot.height))
+                val bmp = if (sc < 1f) Bitmap.createScaledBitmap(rot, (rot.width * sc).toInt(), (rot.height * sc).toInt(), true) else rot
+                val regions = JSONArray()
+                for (r in ocr.recognize(bmp)) {
+                    regions.put(JSONObject().put("text", r.text).put("lines", r.lines)
+                        .put("x", r.left).put("y", r.top).put("w", r.right - r.left).put("h", r.bottom - r.top))
+                }
+                if (liveOn) emit(JSONObject().put("type", "live_result").put("w", bmp.width).put("h", bmp.height).put("regions", regions))
+            } catch (_: Throwable) {
+            } finally { liveBusy = false; lastLive = System.currentTimeMillis() }
+        } finally { img.close() }
+    }
+
+    private fun takePhoto() {
+        val cap = imageCapture ?: return
+        val f = captureFile().also { it.delete() }
+        liveOn = false
+        cap.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), ContextCompat.getMainExecutor(this),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(o: ImageCapture.OutputFileResults) { stopCamera(); runOcr(Uri.fromFile(f)) }
+                override fun onError(e: ImageCaptureException) {
+                    emit(JSONObject().put("type", "ocr_error").put("msg", e.message ?: "capture failed"))
+                }
+            })
     }
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) runOcr(uri) else emit(JSONObject().put("type", "ocr_cancel"))
@@ -126,7 +217,16 @@ class MainActivity : AppCompatActivity() {
             }
             addJavascriptInterface(Bridge(), "Native")
         }
-        setContentView(web)
+        preview = PreviewView(this).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            visibility = android.view.View.GONE
+        }
+        web.setBackgroundColor(Color.TRANSPARENT)
+        val root = FrameLayout(this)
+        val lp = { FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
+        root.addView(preview, lp()); root.addView(web, lp())
+        setContentView(root)
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
@@ -193,14 +293,24 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun scan(source: String) {
             runOnUiThread {
                 try {
-                    if (source == "camera") { captureFile().delete(); takePicture.launch(captureUri()) }
-                    else pickImage.launch("image/*")
+                    pickImage.launch("image/*")
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "Couldn't open the camera or gallery.", Toast.LENGTH_LONG).show()
                     emit(JSONObject().put("type", "ocr_cancel"))
                 }
             }
         }
+
+        @JavascriptInterface fun camera(on: Boolean) {
+            runOnUiThread {
+                if (!on) { stopCamera(); return@runOnUiThread }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                    startCamera()
+                else askCamera.launch(Manifest.permission.CAMERA)
+            }
+        }
+        @JavascriptInterface fun live(on: Boolean) { liveOn = on }
+        @JavascriptInterface fun capture() { runOnUiThread { takePhoto() } }
 
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)
 

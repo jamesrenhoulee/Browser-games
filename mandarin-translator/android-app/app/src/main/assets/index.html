@@ -49,6 +49,23 @@ button:disabled{opacity:.45;cursor:default}
 .sel{position:relative;flex:1;min-width:0}
 .sel select{appearance:none;-webkit-appearance:none;width:100%;height:52px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font:inherit;font-size:16px;font-weight:600;padding:0 40px 0 16px;box-shadow:var(--shadow);text-overflow:ellipsis}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+html.cam,html.cam body{background:transparent!important}
+#vCam{position:fixed;inset:0;z-index:20;color:#fff}
+#camOv{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#camOv .rg{cursor:default;pointer-events:none;border-width:1px}
+#camOv .rg:not(.tr){background:rgba(37,99,235,.18)}
+.cam-top,.cam-bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:12px 14px}
+.cam-top{top:0;padding-top:max(12px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.6),transparent)}
+.cam-bot{bottom:0;justify-content:space-between;padding:28px 28px max(24px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.6))}
+.cam-top .icon,.cam-bot .icon{color:#fff;background:rgba(0,0,0,.35);border-radius:50%;width:48px;height:48px}
+.cam-top .sp{flex:1}
+.livebtn{height:40px;padding:0 16px;border-radius:20px;background:rgba(0,0,0,.4);color:#fff;font-weight:600;font-size:14px;gap:8px}
+.livebtn .dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}
+.livebtn.on{background:var(--acc)}.livebtn.on .dot{background:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.55);background-clip:padding-box;flex:none}
+.shutter:active{transform:scale(.94)}
+.cam-hint{position:absolute;left:0;right:0;bottom:130px;text-align:center;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
 .hist{margin-top:24px}
 .hist-h{display:flex;align-items:center;gap:4px;margin-bottom:8px}
 .hist-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
@@ -238,6 +255,22 @@ textarea::placeholder{color:var(--mut)}
   </div>
 </section>
 
+<!-- ============ Live camera ============ -->
+<section id="vCam" hidden>
+  <div id="camOv"></div>
+  <div class="cam-top">
+    <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+    <span class="sp"></span>
+    <button class="btn livebtn on" id="liveBtn"><span class="dot"></span>Live</button>
+  </div>
+  <div class="cam-hint" id="camHint">Point at text — translation appears live</div>
+  <div class="cam-bot">
+    <button class="icon" id="camGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
+    <button class="shutter" id="shutter" aria-label="Take photo"></button>
+    <span style="width:48px"></span>
+  </div>
+</section>
+
 <div class="sheet" id="sheet" hidden>
   <div class="sh-h"><span class="lbl">Original</span>
     <button class="icon acc" id="shSayO" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button>
@@ -285,10 +318,13 @@ function cells(text){
 }
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
-function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';
+let camOn=false;
+function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
+  document.documentElement.classList.toggle('cam',v==='cam');
+  if(v!=='cam'&&camOn){camOn=false;Native.camera(false);clearTimeout(liveT);$('camOv').innerHTML=''}
   if(v!=='scan')$('sheet').hidden=true;window.scrollTo(0,0)}
 window.goBack=()=>{
-  if(!$('vScan').hidden){show('tr');return true}
+  if(!$('vCam').hidden||!$('vScan').hidden){show('tr');return true}
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
 
@@ -355,6 +391,8 @@ window.onNative=m=>{
   else if(m.type==='ocr_cancel'){}
   else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);scanFail()}
   else if(m.type==='scan_result'){scanShow(m)}
+  else if(m.type==='live_result')liveResult(m);
+  else if(m.type==='cam_denied'){camOn=false;show('tr')}
 };
 
 function resetOut(){const o=$('dstb');resultUI(false);$('src').hidden=true;last={};o.className='out placeholder';o.textContent='Your translation appears here.'}
@@ -421,7 +459,48 @@ let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
 const ZOOMS=[1,1.5,2,3,4];
 function startScan(src){
   if(!st.ocr.some(p=>p.installed)){toast('Download a text recognition pack first.');langFromTr=true;show('lang');return}
-  Native.scan(src);
+  if(src==='camera'){show('cam');camOn=true;live=true;$('liveBtn').classList.add('on');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
+  else Native.scan(src);
+}
+/* ---- live camera: OCR frames arrive from native, translations are cached per text ---- */
+let live=true,liveT=0,liveRegs=[],liveDims=null,liveCache=new Map(),liveQ=[],liveBusy=false;
+function liveDir(t){return HAN.test(t)?'zh-en':'en-zh'}
+function liveTranslate(){
+  if(liveBusy||!liveQ.length)return;
+  const t=liveQ.shift(),dir=liveDir(t);
+  if(!installed(dir.replace('-','_'))){liveCache.set(t,{text:t,zh:false,skip:true});liveTranslate();return}
+  liveBusy=true;
+  const id=++rid;reqs[id]=r=>{liveBusy=false;
+    liveCache.set(t,r.error?{text:t,zh:false,skip:true}:{text:r.text,zh:dir==='en-zh'});
+    if(liveCache.size>300)liveCache.delete(liveCache.keys().next().value);
+    drawLive();liveTranslate()};
+  Native.translate(id,dir,t);
+}
+function drawLive(){
+  const ov=$('camOv');ov.innerHTML='';
+  if(!liveDims||!live)return;
+  const W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/liveDims.w,H/liveDims.h);
+  const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3;
+  liveRegs.forEach(r=>{
+    const x=r.x*s+ox-pd,y=r.y*s+oy-pd,w=r.w*s+2*pd,h=r.h*s+2*pd;
+    if(x+w<0||y+h<0||x>W||y>H)return;
+    const d=document.createElement('div');d.className='rg';
+    d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    const c=liveCache.get(r.text);
+    if(c&&!c.skip){
+      d.className='rg tr';
+      d.innerHTML=`<div class="rt">${c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text)}</div>`;
+      ov.appendChild(d);fit(d,{lines:r.lines,cache:c});
+    }else ov.appendChild(d);
+  });
+}
+function liveResult(m){
+  if(!camOn||!live)return;
+  liveDims={w:m.w,h:m.h};liveRegs=m.regions;
+  $('camHint').style.display=m.regions.length?'none':'';
+  liveQ=[];m.regions.forEach(r=>{if(!liveCache.has(r.text)&&!liveQ.includes(r.text))liveQ.push(r.text)});
+  drawLive();liveTranslate();
+  clearTimeout(liveT);liveT=setTimeout(()=>{liveRegs=[];drawLive()},2500);
 }
 function scanLoading(){
   show('scan');$('sheet').hidden=true;
@@ -519,7 +598,10 @@ $('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text
 $('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.speak(r.cache.text,r.cache.zh?'zh-CN':'en-US')};
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
-$('scCam').onclick=()=>startScan('camera');$('scGal').onclick=()=>startScan('gallery');
+$('scCam').onclick=()=>startScan('camera');
+$('camBack').onclick=()=>show('tr');$('camGal').onclick=()=>{show('tr');startScan('gallery')};
+$('shutter').onclick=()=>{live=false;Native.live(false);$('camOv').innerHTML='';Native.capture()};
+$('liveBtn').onclick=()=>{live=!live;$('liveBtn').classList.toggle('on',live);Native.live(live);if(!live){clearTimeout(liveT);$('camOv').innerHTML=''}};$('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll()});
 
 refresh();autosize();show(anyInstalled()?'tr':'lang');
