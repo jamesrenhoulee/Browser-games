@@ -52,16 +52,18 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mandarin-translator-apk
+          name: translator-apk
           path: mandarin-translator/android-app/app/build/outputs/apk/debug/*.apk
 
       - name: Publish to rolling public release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk mandarin-translator.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Translator.apk
           gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest \
-            --title "Mandarin Translator (latest APK)" \
-            --notes "Rolling release: always the most recent build. Sideload mandarin-translator.apk (Android 11+, arm64)." \
+            --title "Translator (latest APK)" \
+            --notes "Rolling release: always the most recent build. Sideload Translator.apk (Android 11+, arm64)." \
             --target "$GITHUB_SHA"
-          gh release upload apk-latest mandarin-translator.apk --clobber
+          gh release edit apk-latest --title "Translator (latest APK)" || true
+          gh release delete-asset apk-latest mandarin-translator.apk -y || true
+          gh release upload apk-latest Translator.apk --clobber

@@ -16,7 +16,7 @@ class Translator(private val models: ModelManager) {
         val sentences = text.split(splitter).map { it.trim() }.filter { it.isNotEmpty() }
         if (sentences.isEmpty()) return ""
         val out = Native.translate(handle, sentences.map { it.toByteArray() }.toTypedArray(), 4)
-        val parts = out.map { String(it, Charsets.UTF_8).trim() }
+        val parts = out.map { String(it, Charsets.UTF_8).replace('\u2581', ' ').replace(Regex("\\s+"), " ").trim() }
         return parts.joinToString(if (direction.endsWith("zh")) "" else " ")
     }
 

@@ -8,7 +8,7 @@ Kotlin + WebView UI; translation runs natively via **CTranslate2 + SentencePiece
 - Needs Android 11+ (minSdk 30), arm64 phone.
 
 ## Build (GitHub Actions)
-Push, or run **Actions → Build Android APK → Run workflow**, then download the `mandarin-translator-apk` artifact and sideload `app-debug.apk`.
+Push, or run **Actions → Build Android APK → Run workflow**, then download the `translator-apk` artifact and sideload `app-debug.apk`.
 The APK is signed with the committed `debug.keystore`, so every build has the same signature and installs as an update over the previous one.
 
 ## Local build
