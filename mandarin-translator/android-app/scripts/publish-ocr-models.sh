@@ -3,6 +3,7 @@
 # release "ocr-models", so the app can download them from a stable public URL.
 set -euo pipefail
 TAG=ocr-models
+export GH_REPO="${GH_REPO:-${GITHUB_REPOSITORY:-jamesrenhoulee/Browser-games}}"
 if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists; skipping"; exit 0; fi
 W=$(mktemp -d); cd "$W"
 python3 -m pip download --no-deps --no-cache-dir rapidocr-onnxruntime==1.2.3 -d whl >/dev/null
