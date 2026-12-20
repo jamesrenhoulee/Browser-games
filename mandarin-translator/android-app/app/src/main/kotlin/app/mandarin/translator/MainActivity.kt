@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         liveOn = false
         cap.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(o: ImageCapture.OutputFileResults) { stopCamera(); runOcr(Uri.fromFile(f)) }
+                override fun onImageSaved(o: ImageCapture.OutputFileResults) { runOcr(Uri.fromFile(f)) }
                 override fun onError(e: ImageCaptureException) {
                     emit(JSONObject().put("type", "ocr_error").put("msg", e.message ?: "capture failed"))
                 }

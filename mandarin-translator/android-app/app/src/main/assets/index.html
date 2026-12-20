@@ -51,6 +51,10 @@ button:disabled{opacity:.45;cursor:default}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 html.cam,html.cam body{background:transparent!important}
 #vCam{position:fixed;inset:0;z-index:20;color:#fff}
+#camImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#000}
+#vCam.frozen #camImg{display:block}
+#vCam.frozen #camOv{pointer-events:auto}
+#vCam.frozen #camOv .rg{pointer-events:auto;cursor:pointer}
 #camOv{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #camOv .rg{cursor:default;pointer-events:none;border-width:1px}
 #camOv .rg:not(.tr){background:rgba(37,99,235,.18)}
@@ -164,6 +168,7 @@ textarea::placeholder{color:var(--mut)}
 
 .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:588px;margin:0 auto;background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9}
 [hidden]{display:none!important}
+#sheet.sheet{z-index:30}
 </style></head><body><div class="app">
 
 <!-- ============ Translate ============ -->
@@ -257,6 +262,7 @@ textarea::placeholder{color:var(--mut)}
 
 <!-- ============ Live camera ============ -->
 <section id="vCam" hidden>
+  <img id="camImg" alt="">
   <div id="camOv"></div>
   <div class="cam-top">
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
@@ -267,6 +273,7 @@ textarea::placeholder{color:var(--mut)}
   <div class="cam-bot">
     <button class="icon" id="camGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
     <button class="shutter" id="shutter" aria-label="Take photo"></button>
+    <button class="btn livebtn" id="retake" hidden>Retake</button>
     <span style="width:48px"></span>
   </div>
 </section>
@@ -318,12 +325,14 @@ function cells(text){
 }
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
-let camOn=false;
+let camOn=false,camFrozen=false,frozenTok=0;
 function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
   document.documentElement.classList.toggle('cam',v==='cam');
+  if(v!=='cam'&&camFrozen)camUnfreeze(true);
   if(v!=='cam'&&camOn){camOn=false;Native.camera(false);clearTimeout(liveT);$('camOv').innerHTML=''}
   if(v!=='scan')$('sheet').hidden=true;window.scrollTo(0,0)}
 window.goBack=()=>{
+  if(!$('vCam').hidden&&camFrozen){camUnfreeze();return true}
   if(!$('vCam').hidden||!$('vScan').hidden){show('tr');return true}
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
@@ -387,10 +396,10 @@ window.onNative=m=>{
   else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
   else if(m.type==='toast')toast(m.msg);
-  else if(m.type==='ocr_start'){scanLoading()}
+  else if(m.type==='ocr_start'){if(camOn){$('camHint').style.display='';$('camHint').textContent='Reading text…'}else scanLoading()}
   else if(m.type==='ocr_cancel'){}
-  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);scanFail()}
-  else if(m.type==='scan_result'){scanShow(m)}
+  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){live&&Native.live(true);$('camHint').textContent='Point at text — translation appears live'}else scanFail()}
+  else if(m.type==='scan_result'){if(camOn)camFreeze(m);else scanShow(m)}
   else if(m.type==='live_result')liveResult(m);
   else if(m.type==='cam_denied'){camOn=false;show('tr')}
 };
@@ -494,6 +503,35 @@ function drawLive(){
     }else ov.appendChild(d);
   });
 }
+function camLayout(){
+  const ov=$('camOv'),W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/scan.w,H/scan.h);
+  const ox=(W-scan.w*s)/2,oy=(H-scan.h*s)/2;
+  ov.innerHTML='';
+  scan.regions.forEach((r,i)=>{
+    const d=document.createElement('div');d.className='rg';d.dataset.i=i;
+    d.style.cssText=`left:${r.x*s+ox}px;top:${r.y*s+oy}px;width:${r.w*s}px;height:${r.h*s}px`;
+    ov.appendChild(d);
+  });
+  scan.regions.forEach((_,i)=>updateRegion(i));
+}
+function camFreeze(m){
+  camFrozen=true;const tok=++frozenTok;
+  clearTimeout(liveT);live&&Native.live(false);
+  $('vCam').classList.add('frozen');$('camImg').src=m.url;
+  $('liveBtn').hidden=true;$('shutter').hidden=true;$('retake').hidden=false;
+  scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
+  $('camHint').style.display='';$('camHint').textContent=scan.regions.length?'Tap text to see details':'No text found — tap Retake';
+  camLayout();
+  (async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
+}
+function camUnfreeze(leaving){
+  camFrozen=false;frozenTok++;
+  $('vCam').classList.remove('frozen');$('camImg').removeAttribute('src');$('camOv').innerHTML='';
+  $('liveBtn').hidden=false;$('shutter').hidden=false;$('retake').hidden=true;
+  $('sheet').hidden=true;scan.sel=-1;
+  $('camHint').style.display='';$('camHint').textContent='Point at text — translation appears live';
+  if(!leaving&&camOn)Native.live(live);
+}
 function liveResult(m){
   if(!camOn||!live)return;
   liveDims={w:m.w,h:m.h};liveRegs=m.regions;
@@ -524,7 +562,7 @@ function buildBoxes(){
     stage.appendChild(d);
   });
 }
-const boxEl=i=>$('stage').querySelector(`.rg[data-i="${i}"]`);
+const boxEl=i=>(camFrozen?$('camOv'):$('stage')).querySelector(`.rg[data-i="${i}"]`);
 function fit(el,r){
   const rt=el.querySelector('.rt');if(!rt||rt.classList.contains('wait'))return;
   const H=el.clientHeight;
@@ -578,13 +616,14 @@ function translateRegion(i,quiet){
     Native.translate(id,dir,r.text);
   });
 }
-$('stage').addEventListener('click',e=>{
+const regionClick=e=>{
   const el=e.target.closest('.rg');if(!el)return;
   const i=+el.dataset.i,r=scan.regions[i];
   if(scan.sel===i&&r.cache){r.show=!r.show;updateRegion(i);showSheet(i);return}   // tap again: original <-> translation
   select(i);
   if(r.cache){r.show=true;updateRegion(i)}else translateRegion(i);
-});
+};
+$('stage').addEventListener('click',regionClick);$('camOv').addEventListener('click',e=>{if(camFrozen)regionClick(e)});
 $('scAll').onclick=async()=>{
   let skipped=false;
   for(let i=0;i<scan.regions.length;i++){if(await translateRegion(i,true)===false)skipped=true}
@@ -599,10 +638,10 @@ $('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.spe
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
 $('scCam').onclick=()=>startScan('camera');
-$('camBack').onclick=()=>show('tr');$('camGal').onclick=()=>{show('tr');startScan('gallery')};
-$('shutter').onclick=()=>{live=false;Native.live(false);$('camOv').innerHTML='';Native.capture()};
+$('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
+$('shutter').onclick=()=>{Native.live(false);$('camOv').innerHTML='';$('camHint').style.display='';$('camHint').textContent='Capturing…';Native.capture()};
 $('liveBtn').onclick=()=>{live=!live;$('liveBtn').classList.toggle('on',live);Native.live(live);if(!live){clearTimeout(liveT);$('camOv').innerHTML=''}};$('scGal').onclick=()=>startScan('gallery');
-window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll()});
+window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 
 refresh();autosize();show(anyInstalled()?'tr':'lang');
 </script></div></body></html>
