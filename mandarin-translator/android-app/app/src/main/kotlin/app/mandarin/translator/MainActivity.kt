@@ -215,6 +215,18 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                     loader.shouldInterceptRequest(r.url)
             }
+            // Without this, window.confirm() silently returns false inside a WebView.
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onJsConfirm(v: WebView, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+                    androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                    return true
+                }
+            }
             addJavascriptInterface(Bridge(), "Native")
         }
         preview = PreviewView(this).apply {

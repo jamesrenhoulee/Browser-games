@@ -30,6 +30,7 @@ button:disabled{opacity:.45;cursor:default}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
 .btn.danger{color:var(--bad)}
 .btn.block{width:100%;height:50px;font-size:17px}
+.btn.sq{width:44px;padding:0}
 .btn.sm{height:38px;padding:0 14px;font-size:15px}
 .icon{width:40px;height:40px;border-radius:10px;color:var(--mut)}
 .icon:active,.btn:active{filter:brightness(.94)}
@@ -73,7 +74,9 @@ html.cam,html.cam body{background:transparent!important}
 .hist{margin-top:24px}
 .hist-h{display:flex;align-items:center;gap:4px;margin-bottom:8px}
 .hist-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
-.hi{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px 16px;cursor:pointer}
+.hi{position:relative;margin-bottom:10px;padding:12px 52px 12px 16px;cursor:pointer}
+.unstar{position:absolute;top:6px;right:6px}
+.unstar svg,#star.on svg{fill:#eab308;stroke:#eab308}
 .hi .hs{color:var(--mut);font-size:15px;margin-bottom:8px;overflow-wrap:anywhere}
 .hi .hd{font-size:18px;overflow-wrap:anywhere}
 .hi .zh{gap:6px 1px}
@@ -191,13 +194,12 @@ textarea::placeholder{color:var(--mut)}
   <div class="card">
     <textarea id="in" rows="4" placeholder="Type or paste text…" autocomplete="off" autocapitalize="sentences"></textarea>
     <div class="in-f"><span id="cnt"></span><span class="sp"></span>
-      <button class="btn sm" id="cam"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>Scan</button>
-      <button class="icon" id="gal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
+      <button class="btn sm sq" id="cam" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button class="btn sm sq" id="gal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
       <button class="icon" id="clr" aria-label="Clear" hidden><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
 
-  <button class="btn pri block" id="go" style="margin-top:12px">Translate</button>
 
   <div class="card" id="src" hidden>
     <div class="card-h"><span class="lbl">Original · pinyin</span>
@@ -207,14 +209,15 @@ textarea::placeholder{color:var(--mut)}
 
   <div class="card">
     <div class="card-h"><span class="lbl">Translation</span>
+      <button class="icon" id="star" aria-label="Star" hidden><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button>
       <button class="icon" id="cp" aria-label="Copy" hidden><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
       <button class="icon acc" data-say="dst" id="spk" aria-label="Listen" hidden><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
     <div class="card-b"><div id="dstb" class="out placeholder">Your translation appears here.</div></div>
   </div>
 
   <div class="hist" id="hist" hidden>
-    <div class="hist-h"><span class="lbl">History</span>
-      <button class="icon" id="histClr" aria-label="Clear history"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
+    <div class="hist-h"><span class="lbl">Starred</span>
+      <button class="icon" id="histClr" aria-label="Clear starred"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
     <div id="histList"></div>
   </div>
 </section>
@@ -348,19 +351,27 @@ function renderTr(){
   $('noPacks').hidden=anyInstalled();
 }
 /* History (stored on device) */
-let hist=[];try{hist=JSON.parse(localStorage.getItem('hist')||'[]')}catch(e){}
-function histSave(){try{localStorage.setItem('hist',JSON.stringify(hist))}catch(e){}}
-function histAdd(dir,input,out){
-  hist=hist.filter(h=>!(h.d===dir&&h.i===input));
-  hist.unshift({d:dir,i:input,o:out});hist=hist.slice(0,50);histSave();renderHist();
+let hist=[];try{hist=JSON.parse(localStorage.getItem('stars')||'[]')}catch(e){}
+function histSave(){try{localStorage.setItem('stars',JSON.stringify(hist))}catch(e){}}
+const starIdx=(d,i)=>hist.findIndex(h=>h.d===d&&h.i===i);
+function updateStar(){
+  const on=!!last.plain&&starIdx(last.direction,last.input)>=0;
+  $('star').classList.toggle('on',on);$('star').setAttribute('aria-pressed',on);
+}
+function toggleStar(){
+  if(!last.plain)return;
+  const k=starIdx(last.direction,last.input);
+  if(k>=0)hist.splice(k,1);else hist.unshift({d:last.direction,i:last.input,o:last.plain});
+  histSave();renderHist();updateStar();
 }
 function renderHist(){
   $('hist').hidden=!hist.length;
   const box=$('histList');box.innerHTML='';
   hist.forEach((h,k)=>{
     const zhSrc=h.d==='zh-en';
-    const d=document.createElement('button');d.className='card hi';
-    d.innerHTML=`<div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhSrc?esc(h.o):cells(h.o)}</div></div>`;
+    const d=document.createElement('div');d.className='card hi';
+    d.innerHTML=`<button class="icon unstar" aria-label="Remove star"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button><div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhSrc?esc(h.o):cells(h.o)}</div></div>`;
+    d.querySelector('.unstar').onclick=e=>{e.stopPropagation();hist.splice(k,1);histSave();renderHist();updateStar()};
     d.onclick=()=>{setDir(h.d);$('in').value=h.i;autosize();showResult(h.d,h.i,h.o);window.scrollTo(0,0)};
     box.appendChild(d);
   });
@@ -413,20 +424,22 @@ function swap(){
   if(last.plain){$('in').value=last.plain;autosize();go()}   // translation becomes the new input
   else resetOut();
 }
-function resultUI(on){$('cp').hidden=!on;$('spk').hidden=!on}
+function resultUI(on){$('cp').hidden=!on;$('spk').hidden=!on;$('star').hidden=!on}
+let curReq=0,goT=0;
 function go(){
-  const text=$('in').value.trim();if(!text)return;
+  clearTimeout(goT);
+  const text=$('in').value.trim();
+  if(!text){curReq=0;resetOut();return}
   let dir=dirSel;if(dir==='auto')dir=HAN.test(text)?'zh-en':'en-zh';
-  const out=$('dstb');resultUI(false);
+  const out=$('dstb');
   if(!installed(dir.replace('-','_'))){
-    out.className='out err';out.textContent='This language pack isn’t downloaded yet. Open Languages to get it.';return;
+    curReq=0;resultUI(false);out.className='out err';out.textContent='This language pack isn’t downloaded yet. Open Languages to get it.';return;
   }
-  out.className='out';out.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>';
-  $('go').disabled=true;
-  const id=++rid;reqs[id]=r=>{
-    $('go').disabled=false;
-    if(r.error){out.className='out err';out.textContent=r.error;return}
-    showResult(dir,text,r.text);histAdd(dir,text,r.text);
+  if(!last.plain){out.className='out';out.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>'}   // otherwise keep the previous result until the new one arrives
+  const id=++rid;curReq=id;reqs[id]=r=>{
+    if(id!==curReq)return;
+    if(r.error){last={};resultUI(false);out.className='out err';out.textContent=r.error;return}
+    showResult(dir,text,r.text);
   };
   Native.translate(id,dir,text);
 }
@@ -435,7 +448,7 @@ function showResult(dir,text,res){
   $('src').hidden=zh;if(!zh)$('srcb').innerHTML=cells(text);
   if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(res)}</div>`}
   else{out.className='out';out.textContent=res}
-  resultUI(true);
+  resultUI(true);updateStar();
 }
 function say(which){
   const zh=last.direction==='en-zh'?which==='dst':which==='src';
@@ -451,12 +464,13 @@ function copy(text){
 function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,window.innerHeight*.38)+'px';
   $('cnt').textContent=t.value.length?t.value.length+' chars':'';$('clr').hidden=!t.value}
 
-$('dirSelect').onchange=e=>{dirSel=e.target.value};
-$('histClr').onclick=()=>{if(confirm('Clear all history?')){hist=[];histSave();renderHist()}};
+$('dirSelect').onchange=e=>{dirSel=e.target.value;last={};go()};
+$('histClr').onclick=()=>{if(confirm('Remove all starred phrases?')){hist=[];histSave();renderHist()}};
 renderHist();
-$('in').addEventListener('input',autosize);
-$('clr').onclick=()=>{$('in').value='';autosize();$('in').focus()};
-$('go').onclick=go;$('swap').onclick=swap;$('cam').onclick=()=>startScan('camera');$('gal').onclick=()=>startScan('gallery');$('cp').onclick=copy;
+$('in').addEventListener('input',()=>{autosize();clearTimeout(goT);goT=setTimeout(go,350)});
+$('star').onclick=toggleStar;
+$('clr').onclick=()=>{$('in').value='';autosize();$('in').focus();go()};
+$('swap').onclick=swap;$('cam').onclick=()=>startScan('camera');$('gal').onclick=()=>startScan('gallery');$('cp').onclick=copy;
 const openLang=()=>{langFromTr=true;show('lang')};
 $('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');
