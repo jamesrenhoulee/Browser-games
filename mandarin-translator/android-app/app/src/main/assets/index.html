@@ -505,10 +505,10 @@ function drawLive(){
   const W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/liveDims.w,H/liveDims.h);
   const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3;
   liveRegs.forEach(r=>{
-    const x=r.x*s+ox-pd,y=r.y*s+oy-pd,w=r.w*s+2*pd,h=r.h*s+2*pd;
-    if(x+w<0||y+h<0||x>W||y>H)return;
+    const cx=(r.deg?r.cx:r.x+r.w/2)*s+ox,cy=(r.deg?r.cy:r.y+r.h/2)*s+oy;
+    if(cx<-50||cy<-50||cx>W+50||cy>H+50)return;
     const d=document.createElement('div');d.className='rg';
-    d.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    d.style.cssText=boxCss(r,s,ox,oy,pd);
     const c=liveCache.get(r.text);
     if(c&&!c.skip){
       d.className='rg tr';
@@ -517,13 +517,19 @@ function drawLive(){
     }else ov.appendChild(d);
   });
 }
+/* CSS for a region box (px), tilted text gets a rotated box. pad is in screen px. */
+function boxCss(r,s,ox,oy,pad){
+  const rot=!!r.deg,w=(rot?r.rw:r.w)*s+2*pad,h=(rot?r.rh:r.h)*s+2*pad;
+  const cx=(rot?r.cx:r.x+r.w/2)*s+ox,cy=(rot?r.cy:r.y+r.h/2)*s+oy;
+  return `left:${cx-w/2}px;top:${cy-h/2}px;width:${w}px;height:${h}px`+(rot?`;transform:rotate(${r.deg}deg)`:'');
+}
 function camLayout(){
   const ov=$('camOv'),W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/scan.w,H/scan.h);
   const ox=(W-scan.w*s)/2,oy=(H-scan.h*s)/2;
   ov.innerHTML='';
   scan.regions.forEach((r,i)=>{
     const d=document.createElement('div');d.className='rg';d.dataset.i=i;
-    d.style.cssText=`left:${r.x*s+ox}px;top:${r.y*s+oy}px;width:${r.w*s}px;height:${r.h*s}px`;
+    d.style.cssText=boxCss(r,s,ox,oy,0);
     ov.appendChild(d);
   });
   scan.regions.forEach((_,i)=>updateRegion(i));
@@ -571,8 +577,10 @@ function buildBoxes(){
   const stage=$('stage');stage.querySelectorAll('.rg').forEach(e=>e.remove());
   scan.regions.forEach((r,i)=>{
     const d=document.createElement('div');d.className='rg';d.dataset.i=i;
-    d.style.left=(100*r.x/scan.w)+'%';d.style.top=(100*r.y/scan.h)+'%';
-    d.style.width=(100*r.w/scan.w)+'%';d.style.height=(100*r.h/scan.h)+'%';
+    const t=r.deg?{l:r.cx-r.rw/2,t:r.cy-r.rh/2,w:r.rw,h:r.rh}:{l:r.x,t:r.y,w:r.w,h:r.h};
+    d.style.left=(100*t.l/scan.w)+'%';d.style.top=(100*t.t/scan.h)+'%';
+    d.style.width=(100*t.w/scan.w)+'%';d.style.height=(100*t.h/scan.h)+'%';
+    if(r.deg)d.style.transform=`rotate(${r.deg}deg)`;
     stage.appendChild(d);
   });
 }

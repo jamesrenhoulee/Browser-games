@@ -6,6 +6,9 @@ import ai.onnxruntime.OrtSession
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -28,13 +31,21 @@ class RgbImage(val width: Int, val height: Int, val rgb: ByteArray) {
 }
 
 /** The box is the axis-aligned bounds of the text; lh is the text height (short side of the possibly tilted box). */
-data class OcrLine(val left: Int, val top: Int, val right: Int, val bottom: Int, val text: String, val conf: Float, val lh: Int) {
+data class OcrLine(val left: Int, val top: Int, val right: Int, val bottom: Int, val text: String, val conf: Float, val lh: Int,
+                   /** corner points (x0,y0,x1,y1,...) of the tilted box(es); used to build rotated region boxes */
+                   val pts: FloatArray = floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
+                       right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat()),
+                   /** text direction in degrees, in (-45, 45]; 0 = horizontal */
+                   val deg: Float = 0f) {
     val cx get() = (left + right) / 2f
     val cy get() = (top + bottom) / 2f
 }
 
 /** A paragraph / sign / label: one or more lines grouped together. */
-data class OcrRegion(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int, val lines: Int)
+data class OcrRegion(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int, val lines: Int,
+                     /** tilted bounding box: centre, size along / across the text, and rotation in degrees */
+                     val rcx: Float = (left + right) / 2f, val rcy: Float = (top + bottom) / 2f,
+                     val rw: Float = (right - left).toFloat(), val rh: Float = (bottom - top).toFloat(), val deg: Float = 0f)
 
 class PaddleOcr(
     detPath: String,
@@ -91,7 +102,7 @@ class PaddleOcr(
             out.add(OcrLine(
                 xs.min().toInt().coerceIn(0, img.width), ys.min().toInt().coerceIn(0, img.height),
                 ceil(xs.max()).toInt().coerceIn(0, img.width), ceil(ys.max()).toInt().coerceIn(0, img.height),
-                text, conf, max(1f, b.th).roundToInt()))
+                text, conf, max(1f, b.th).roundToInt(), c.copyOf(), tiltDeg(b.ux, b.uy)))
         }
         return out
     }
@@ -419,6 +430,28 @@ class PaddleOcr(
          *  1. pieces on the same row (PP-OCR splits at script changes: "欢迎光临" | "Welcome") are merged;
          *  2. consecutive rows of similar size, close together and aligned are merged into a paragraph.
          */
+        /** Text direction in degrees, folded into (-90, 90]; steeper than 45° is treated as upright. */
+        internal fun tiltDeg(ux: Float, uy: Float): Float {
+            var d = Math.toDegrees(atan2(uy.toDouble(), ux.toDouble())).toFloat()
+            if (d > 90f) d -= 180f else if (d <= -90f) d += 180f
+            return if (abs(d) > 45f) 0f else d
+        }
+
+        /** Tightest rectangle at angle [deg] around [pts]. */
+        internal fun tiltedRegion(text: String, l: Int, t: Int, r: Int, b: Int, n: Int, pts: FloatArray, deg: Float): OcrRegion {
+            if (abs(deg) < 1f) return OcrRegion(text, l, t, r, b, n)
+            val th = Math.toRadians(deg.toDouble()); val c = cos(th).toFloat(); val s = sin(th).toFloat()
+            var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            var i = 0
+            while (i < pts.size) {
+                val x = pts[i] * c + pts[i + 1] * s; val y = -pts[i] * s + pts[i + 1] * c
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                i += 2
+            }
+            val mx = (x0 + x1) / 2; val my = (y0 + y1) / 2
+            return OcrRegion(text, l, t, r, b, n, mx * c - my * s, mx * s + my * c, x1 - x0, y1 - y0, deg)
+        }
+
         private fun isCjk(l: OcrLine): Boolean {
             val t = l.text.filter { !it.isWhitespace() }
             return t.isNotEmpty() && t.count { isCjk(it) } * 2 >= t.length
@@ -437,7 +470,8 @@ class PaddleOcr(
                     if (sameRow && isCjk(r) == isCjk(ln) && gapX <= 0.5f * max(r.lh, ln.lh)) {
                         val (a, b) = if (ln.left >= r.left) r to ln else ln to r
                         rows[i] = OcrLine(min(r.left, ln.left), min(r.top, ln.top), max(r.right, ln.right),
-                            max(r.bottom, ln.bottom), join(a.text, b.text), min(r.conf, ln.conf), max(r.lh, ln.lh))
+                            max(r.bottom, ln.bottom), join(a.text, b.text), min(r.conf, ln.conf), max(r.lh, ln.lh),
+                            r.pts + ln.pts, if (r.text.length >= ln.text.length) r.deg else ln.deg)
                         merged = true; break
                     }
                 }
@@ -446,7 +480,7 @@ class PaddleOcr(
             rows.sortWith(compareBy({ it.cy }, { it.left }))
 
             // 2) paragraph merge
-            class Group(var text: String, var l: Int, var t: Int, var r: Int, var b: Int, var last: OcrLine, var n: Int)
+            class Group(var text: String, var l: Int, var t: Int, var r: Int, var b: Int, var last: OcrLine, var n: Int, var pts: FloatArray, var degW: Float, var wsum: Float)
             val groups = ArrayList<Group>()
             for (ln in rows) {
                 var best: Group? = null; var bestGap = Float.MAX_VALUE
@@ -466,15 +500,16 @@ class PaddleOcr(
                     if (!(leftAligned || centered) || overlapX <= 0) continue
                     if (gap < bestGap) { bestGap = gap; best = g }
                 }
-                if (best == null) groups.add(Group(ln.text, ln.left, ln.top, ln.right, ln.bottom, ln, 1))
+                if (best == null) groups.add(Group(ln.text, ln.left, ln.top, ln.right, ln.bottom, ln, 1, ln.pts, ln.deg * ln.text.length, ln.text.length.toFloat()))
                 else {
                     best.text = join(best.text, ln.text)
                     best.l = min(best.l, ln.left); best.t = min(best.t, ln.top)
                     best.r = max(best.r, ln.right); best.b = max(best.b, ln.bottom)
                     best.last = ln; best.n++
+                    best.pts += ln.pts; best.degW += ln.deg * ln.text.length; best.wsum += ln.text.length
                 }
             }
-            return groups.map { OcrRegion(it.text, it.l, it.t, it.r, it.b, it.n) }
+            return groups.map { g -> tiltedRegion(g.text, g.l, g.t, g.r, g.b, g.n, g.pts, g.degW / max(1f, g.wsum)) }
         }
     }
 }

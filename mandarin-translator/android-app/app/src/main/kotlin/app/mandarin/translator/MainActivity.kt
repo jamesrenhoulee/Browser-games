@@ -117,7 +117,9 @@ class MainActivity : AppCompatActivity() {
                 val regions = JSONArray()
                 for (r in ocr.recognize(bmp)) {
                     regions.put(JSONObject().put("text", r.text).put("lines", r.lines)
-                        .put("x", r.left).put("y", r.top).put("w", r.right - r.left).put("h", r.bottom - r.top))
+                        .put("x", r.left).put("y", r.top).put("w", r.right - r.left).put("h", r.bottom - r.top)
+                        .put("cx", r.rcx.toDouble()).put("cy", r.rcy.toDouble())
+                        .put("rw", r.rw.toDouble()).put("rh", r.rh.toDouble()).put("deg", r.deg.toDouble()))
                 }
                 if (liveOn) emit(JSONObject().put("type", "live_result").put("w", bmp.width).put("h", bmp.height).put("regions", regions))
             } catch (_: Throwable) {
@@ -184,7 +186,9 @@ class MainActivity : AppCompatActivity() {
                         .put("text", r.text).put("lines", r.lines)
                         .put("x", x).put("y", y)
                         .put("w", minOf(bmp.width, r.right + pad) - x)
-                        .put("h", minOf(bmp.height, r.bottom + pad) - y))
+                        .put("h", minOf(bmp.height, r.bottom + pad) - y)
+                        .put("cx", r.rcx.toDouble()).put("cy", r.rcy.toDouble())
+                        .put("rw", r.rw.toDouble() + 2 * pad).put("rh", r.rh.toDouble() + 2 * pad).put("deg", r.deg.toDouble()))
                 }
                 emit(JSONObject().put("type", "scan_result")
                     .put("url", "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}")
