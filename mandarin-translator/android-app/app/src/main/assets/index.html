@@ -274,9 +274,8 @@ textarea::placeholder{color:var(--mut)}
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
     <button class="btn livebtn" id="pyBtn">拼音 only</button>
-    <button class="btn livebtn on" id="liveBtn"><span class="dot"></span>Live</button>
   </div>
-  <div class="cam-hint" id="camHint">Point at text — translation appears live</div>
+  <div class="cam-hint" id="camHint" style="display:none"></div>
   <div class="cam-bot">
     <button class="icon" id="camGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
     <button class="shutter" id="shutter" aria-label="Take photo"></button>
@@ -411,9 +410,9 @@ window.onNative=m=>{
   else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
   else if(m.type==='toast')toast(m.msg);
-  else if(m.type==='ocr_start'){if(camOn){$('camHint').style.display='';$('camHint').textContent='Reading text…'}else scanLoading()}
+  else if(m.type==='ocr_start'){if(camOn)camHint('Reading text…');else scanLoading()}
   else if(m.type==='ocr_cancel'){}
-  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){live&&Native.live(true);$('camHint').textContent='Point at text — translation appears live'}else scanFail()}
+  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){Native.live(true);camHint('')}else scanFail()}
   else if(m.type==='scan_result'){if(camOn)camFreeze(m);else scanShow(m)}
   else if(m.type==='live_result')liveResult(m);
   else if(m.type==='cam_denied'){camOn=false;show('tr')}
@@ -486,10 +485,11 @@ let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
 const ZOOMS=[1,1.5,2,3,4];
 function startScan(src){
   if(!st.ocr.some(p=>p.installed)){toast('Download a text recognition pack first.');langFromTr=true;show('lang');return}
-  if(src==='camera'){show('cam');camOn=true;live=true;$('liveBtn').classList.add('on');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
+  if(src==='camera'){show('cam');camOn=true;camHint('');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
   else Native.scan(src);
 }
 /* ---- live camera: OCR frames arrive from native, translations are cached per text ---- */
+function camHint(t){const h=$('camHint');h.textContent=t;h.style.display=t?'':'none'}
 let live=true,liveT=0,liveRegs=[],liveDims=null,liveCache=new Map(),liveQ=[],liveBusy=false;
 function liveDir(t){return HAN.test(t)?'zh-en':'en-zh'}
 function liveTranslate(){
@@ -541,26 +541,25 @@ function camLayout(){
 }
 function camFreeze(m){
   camFrozen=true;const tok=++frozenTok;
-  clearTimeout(liveT);live&&Native.live(false);
+  clearTimeout(liveT);Native.live(false);
   $('vCam').classList.add('frozen');$('camImg').src=m.url;
-  $('liveBtn').hidden=true;$('shutter').hidden=true;$('retake').hidden=false;
+  $('shutter').hidden=true;$('retake').hidden=false;
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
-  $('camHint').style.display='';$('camHint').textContent=scan.regions.length?'Tap text to see details':'No text found — tap Retake';
+  camHint(scan.regions.length?'':'No text found — tap Retake');
   camLayout();
   if(!pyMode)(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
 }
 function camUnfreeze(leaving){
   camFrozen=false;frozenTok++;
   $('vCam').classList.remove('frozen');$('camImg').removeAttribute('src');$('camOv').innerHTML='';
-  $('liveBtn').hidden=false;$('shutter').hidden=false;$('retake').hidden=true;
+  $('shutter').hidden=false;$('retake').hidden=true;
   $('sheet').hidden=true;scan.sel=-1;
-  $('camHint').style.display='';$('camHint').textContent='Point at text — translation appears live';
-  if(!leaving&&camOn)Native.live(live);
+  camHint('');
+  if(!leaving&&camOn)Native.live(true);
 }
 function liveResult(m){
   if(!camOn||!live)return;
   liveDims={w:m.w,h:m.h};liveRegs=m.regions;
-  $('camHint').style.display=m.regions.length?'none':'';
   liveQ=[];if(!pyMode)m.regions.forEach(r=>{if(!liveCache.has(r.text)&&!liveQ.includes(r.text))liveQ.push(r.text)});
   drawLive();liveTranslate();
   clearTimeout(liveT);liveT=setTimeout(()=>{liveRegs=[];drawLive()},2500);
@@ -686,8 +685,8 @@ function setPy(on){
 $('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
 setPy(pyMode);
 $('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
-$('shutter').onclick=()=>{Native.live(false);$('camOv').innerHTML='';$('camHint').style.display='';$('camHint').textContent='Capturing…';Native.capture()};
-$('liveBtn').onclick=()=>{live=!live;$('liveBtn').classList.toggle('on',live);Native.live(live);if(!live){clearTimeout(liveT);$('camOv').innerHTML=''}};$('scGal').onclick=()=>startScan('gallery');
+$('shutter').onclick=()=>{Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
+$('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 
 refresh();autosize();show(anyInstalled()?'tr':'lang');

@@ -35,7 +35,7 @@ data class OcrLine(val left: Int, val top: Int, val right: Int, val bottom: Int,
                    /** corner points (x0,y0,x1,y1,...) of the tilted box(es); used to build rotated region boxes */
                    val pts: FloatArray = floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
                        right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat()),
-                   /** text direction in degrees, in (-45, 45]; 0 = horizontal */
+                   /** text direction in degrees, in (-90, 90]; 0 = horizontal */
                    val deg: Float = 0f) {
     val cx get() = (left + right) / 2f
     val cy get() = (top + bottom) / 2f
@@ -430,11 +430,11 @@ class PaddleOcr(
          *  1. pieces on the same row (PP-OCR splits at script changes: "欢迎光临" | "Welcome") are merged;
          *  2. consecutive rows of similar size, close together and aligned are merged into a paragraph.
          */
-        /** Text direction in degrees, folded into (-90, 90]; steeper than 45° is treated as upright. */
+        /** Text direction in degrees, in (-90, 90]. */
         internal fun tiltDeg(ux: Float, uy: Float): Float {
             var d = Math.toDegrees(atan2(uy.toDouble(), ux.toDouble())).toFloat()
             if (d > 90f) d -= 180f else if (d <= -90f) d += 180f
-            return if (abs(d) > 45f) 0f else d
+            return d
         }
 
         /** Tightest rectangle at angle [deg] around [pts]. */
@@ -458,6 +458,39 @@ class PaddleOcr(
         }
 
         fun groupIntoRegions(input: List<OcrLine>): List<OcrRegion> {
+            val flat = input.filter { abs(it.deg) < 12f }
+            val out = ArrayList<OcrRegion>(groupFlat(flat))
+            // Tilted lines: cluster by angle, rotate each cluster upright, group it like flat text, rotate the boxes back.
+            val tilted = input.filter { abs(it.deg) >= 12f }.sortedBy { it.deg }
+            var i = 0
+            while (i < tilted.size) {
+                var j = i
+                while (j < tilted.size && tilted[j].deg - tilted[i].deg <= 12f) j++
+                val cl = tilted.subList(i, j); i = j
+                val deg = cl.map { it.deg }.average().toFloat()
+                val th = Math.toRadians(deg.toDouble()); val c = cos(th).toFloat(); val s = sin(th).toFloat()
+                val up = cl.map { ln ->
+                    val q = FloatArray(ln.pts.size)
+                    var k = 0
+                    while (k < q.size) { q[k] = ln.pts[k] * c + ln.pts[k + 1] * s; q[k + 1] = -ln.pts[k] * s + ln.pts[k + 1] * c; k += 2 }
+                    var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+                    k = 0
+                    while (k < q.size) { x0 = min(x0, q[k]); x1 = max(x1, q[k]); y0 = min(y0, q[k + 1]); y1 = max(y1, q[k + 1]); k += 2 }
+                    OcrLine(floor(x0).toInt(), floor(y0).toInt(), ceil(x1).toInt(), ceil(y1).toInt(), ln.text, ln.conf, ln.lh, q, 0f)
+                }
+                for (g in groupFlat(up)) {
+                    val mx = (g.left + g.right) / 2f; val my = (g.top + g.bottom) / 2f
+                    val cx = mx * c - my * s; val cy = mx * s + my * c
+                    val w = (g.right - g.left).toFloat(); val h = (g.bottom - g.top).toFloat()
+                    val ex = (abs(c) * w + abs(s) * h) / 2; val ey = (abs(s) * w + abs(c) * h) / 2
+                    out.add(OcrRegion(g.text, floor(cx - ex).toInt(), floor(cy - ey).toInt(), ceil(cx + ex).toInt(), ceil(cy + ey).toInt(),
+                        g.lines, cx, cy, w, h, deg))
+                }
+            }
+            return out
+        }
+
+        private fun groupFlat(input: List<OcrLine>): List<OcrRegion> {
             if (input.isEmpty()) return emptyList()
             // 1) same-row merge
             val rows = ArrayList<OcrLine>()
