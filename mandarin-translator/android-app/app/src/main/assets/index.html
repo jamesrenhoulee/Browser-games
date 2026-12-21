@@ -66,6 +66,7 @@ html.cam,html.cam body{background:transparent!important}
 .cam-top .sp{flex:1}
 .livebtn{height:40px;padding:0 16px;border-radius:20px;background:rgba(0,0,0,.4);color:#fff;font-weight:600;font-size:14px;gap:8px}
 .livebtn .dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}
+.livebtn.pyon,.btn.pyon{background:var(--acc);border-color:var(--acc);color:#fff}
 .livebtn.on{background:var(--acc)}.livebtn.on .dot{background:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.35}}
 .shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.55);background-clip:padding-box;flex:none}
@@ -156,6 +157,7 @@ textarea::placeholder{color:var(--mut)}
 .rg .rt .c b{font-size:1em;line-height:1.1;font-weight:500}
 .rg .rt .c i{font-size:.42em;line-height:1.2;min-height:1.2em}
 .rg .rt.nopy .c i{display:none}
+.rg .rt.py .c i{font-size:.5em}
 .spin.sm{width:14px;height:14px;border-width:2px}
 .rg .rt.wait{align-items:center;justify-content:center;background:rgba(250,204,21,.5)}
 
@@ -254,6 +256,7 @@ textarea::placeholder{color:var(--mut)}
   <div class="tools" id="scTools" hidden>
     <button class="btn sm pri" id="scAll">Translate all</button>
     <button class="btn sm" id="scOrig">Show original</button>
+    <button class="btn sm" id="scPy">拼音 only</button>
   </div>
   <p class="lead" id="scHint" style="margin-top:10px"></p>
   <div class="card" id="scBusy" hidden><div class="card-b" style="padding-top:16px"><div class="busy"><span class="spin"></span>Reading text from picture…</div></div></div>
@@ -270,6 +273,7 @@ textarea::placeholder{color:var(--mut)}
   <div class="cam-top">
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
+    <button class="btn livebtn" id="pyBtn">拼音 only</button>
     <button class="btn livebtn on" id="liveBtn"><span class="dot"></span>Live</button>
   </div>
   <div class="cam-hint" id="camHint">Point at text — translation appears live</div>
@@ -509,10 +513,11 @@ function drawLive(){
     if(cx<-50||cy<-50||cx>W+50||cy>H+50)return;
     const d=document.createElement('div');d.className='rg';
     d.style.cssText=boxCss(r,s,ox,oy,pd);
-    const c=liveCache.get(r.text);
+    const c=pyMode?(HAN.test(r.text)?{text:r.text,zh:true}:{skip:true,none:true}):liveCache.get(r.text);
+    if(c&&c.none)return;
     if(c&&!c.skip){
       d.className='rg tr';
-      d.innerHTML=`<div class="rt">${c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text)}</div>`;
+      d.innerHTML=`<div class="rt${pyMode?' py':''}">${c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text)}</div>`;
       ov.appendChild(d);fit(d,{lines:r.lines,cache:c});
     }else ov.appendChild(d);
   });
@@ -542,7 +547,7 @@ function camFreeze(m){
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
   $('camHint').style.display='';$('camHint').textContent=scan.regions.length?'Tap text to see details':'No text found — tap Retake';
   camLayout();
-  (async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
+  if(!pyMode)(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
 }
 function camUnfreeze(leaving){
   camFrozen=false;frozenTok++;
@@ -556,7 +561,7 @@ function liveResult(m){
   if(!camOn||!live)return;
   liveDims={w:m.w,h:m.h};liveRegs=m.regions;
   $('camHint').style.display=m.regions.length?'none':'';
-  liveQ=[];m.regions.forEach(r=>{if(!liveCache.has(r.text)&&!liveQ.includes(r.text))liveQ.push(r.text)});
+  liveQ=[];if(!pyMode)m.regions.forEach(r=>{if(!liveCache.has(r.text)&&!liveQ.includes(r.text))liveQ.push(r.text)});
   drawLive();liveTranslate();
   clearTimeout(liveT);liveT=setTimeout(()=>{liveRegs=[];drawLive()},2500);
 }
@@ -584,18 +589,27 @@ function buildBoxes(){
     stage.appendChild(d);
   });
 }
+let pyMode=false;try{pyMode=localStorage.getItem('py')==='1'}catch(e){}
 const boxEl=i=>(camFrozen?$('camOv'):$('stage')).querySelector(`.rg[data-i="${i}"]`);
 function fit(el,r){
   const rt=el.querySelector('.rt');if(!rt||rt.classList.contains('wait'))return;
   const H=el.clientHeight;
-  const run=()=>{let fs=Math.max(10,Math.min(H/Math.max(r.lines,1)*.78,44));rt.style.fontSize=fs+'px';
-    while(fs>9&&rt.scrollHeight>H+4){fs-=1;rt.style.fontSize=fs+'px'}return fs};
+  const run=()=>{let fs=Math.max(10,Math.min(H/Math.max(r.lines,1)*(pyMode?.62:.78),44));rt.style.fontSize=fs+'px';
+    if(!pyMode)while(fs>9&&rt.scrollHeight>H+4){fs-=1;rt.style.fontSize=fs+'px'}   // pinyin mode may grow downward
+    return fs};
   rt.classList.remove('nopy');
   const fs=run();
-  if(r.cache&&r.cache.zh&&fs<=11&&rt.scrollHeight>H+4){rt.classList.add('nopy');run()}   // no room: pinyin is in the sheet
+  if(!pyMode&&r.cache&&r.cache.zh&&fs<=11&&rt.scrollHeight>H+4){rt.classList.add('nopy');run()}   // no room: pinyin is in the sheet
 }
 function updateRegion(i){
   const r=scan.regions[i],el=boxEl(i);if(!el)return;
+  if(pyMode){   // pinyin only: original characters with pinyin beneath, no translation
+    const han=HAN.test(r.text);el.style.display=han?'':'none';
+    el.className='rg'+(scan.sel===i?' sel':'')+' tr';
+    if(han){el.innerHTML=`<div class="rt py"><div class="zh">${cells(r.text)}</div></div>`;fit(el,r)}
+    return;
+  }
+  el.style.display='';
   el.className='rg'+(scan.sel===i?' sel':'')+(r.show&&r.cache?' tr':'');
   if(r.show&&r.cache)el.innerHTML=`<div class="rt">${r.cache.zh?`<div class="zh">${cells(r.cache.text)}</div>`:esc(r.cache.text)}</div>`;
   else if(r.busy)el.innerHTML='<div class="rt wait"><span class="spin sm"></span></div>';
@@ -660,6 +674,17 @@ $('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.spe
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
 $('scCam').onclick=()=>startScan('camera');
+function setPy(on){
+  pyMode=on;try{localStorage.setItem('py',on?'1':'0')}catch(e){}
+  $('pyBtn').classList.toggle('pyon',on);$('scPy').classList.toggle('pyon',on);
+  if(camOn&&!camFrozen){liveQ=[];drawLive();if(!on)liveTranslate()}
+  if(camFrozen||!$('vScan').hidden){
+    scan.regions.forEach((_,i)=>updateRegion(i));
+    if(!on&&camFrozen){const tok=frozenTok;(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})()}
+  }
+}
+$('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
+setPy(pyMode);
 $('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
 $('shutter').onclick=()=>{Native.live(false);$('camOv').innerHTML='';$('camHint').style.display='';$('camHint').textContent='Capturing…';Native.capture()};
 $('liveBtn').onclick=()=>{live=!live;$('liveBtn').classList.toggle('on',live);Native.live(live);if(!live){clearTimeout(liveT);$('camOv').innerHTML=''}};$('scGal').onclick=()=>startScan('gallery');
