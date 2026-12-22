@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     // --- in-app camera (live preview, one-tap capture, optional live translation) ---
     private lateinit var preview: PreviewView
     private var camProvider: ProcessCameraProvider? = null
+    private var camera: androidx.camera.core.Camera? = null
     private var imageCapture: ImageCapture? = null
     private val analysisExec = Executors.newSingleThreadExecutor()
     @Volatile private var liveOn = false
@@ -88,7 +89,7 @@ class MainActivity : AppCompatActivity() {
                     .also { it.setAnalyzer(analysisExec) { img -> analyze(img) } }
                 imageCapture = cap
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, cap, an)
+                camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, pv, cap, an)
                 preview.visibility = android.view.View.VISIBLE
             } catch (e: Throwable) {
                 emit(JSONObject().put("type", "toast").put("msg", "Couldn't start the camera: ${e.message}"))
@@ -99,7 +100,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopCamera() {
         liveOn = false
-        camProvider?.unbindAll(); imageCapture = null
+        camProvider?.unbindAll(); imageCapture = null; camera = null
         if (::preview.isInitialized) preview.visibility = android.view.View.GONE
     }
 
@@ -326,6 +327,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         @JavascriptInterface fun live(on: Boolean) { liveOn = on }
+        @JavascriptInterface fun zoom(ratio: Double) {
+            runOnUiThread {
+                val c = camera ?: return@runOnUiThread
+                val zs = c.cameraInfo.zoomState.value ?: return@runOnUiThread
+                c.cameraControl.setZoomRatio(ratio.toFloat().coerceIn(zs.minZoomRatio, zs.maxZoomRatio))
+            }
+        }
         @JavascriptInterface fun capture() { runOnUiThread { takePhoto() } }
 
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)

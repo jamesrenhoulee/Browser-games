@@ -52,7 +52,13 @@ button:disabled{opacity:.45;cursor:default}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 html.cam,html.cam body{background:transparent!important}
 #vCam{position:fixed;inset:0;z-index:20;color:#fff}
-#camImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#000}
+#camStage{position:absolute;inset:0;transform-origin:0 0}
+#vCam{touch-action:none}
+.viewer{touch-action:pan-x pan-y}
+#camImg{position:absolute;left:0;top:0;max-width:none;display:none}
+#vCam{background:transparent}
+#vCam.frozen{background:#000}
+#zoomLbl{padding:0 12px;height:32px;display:inline-flex;align-items:center;font-size:13px;gap:0}
 #vCam.frozen #camImg{display:block}
 #vCam.frozen #camOv{pointer-events:auto}
 #vCam.frozen #camOv .rg{pointer-events:auto;cursor:pointer}
@@ -268,11 +274,11 @@ textarea::placeholder{color:var(--mut)}
 
 <!-- ============ Live camera ============ -->
 <section id="vCam" hidden>
-  <img id="camImg" alt="">
-  <div id="camOv"></div>
+  <div id="camStage"><img id="camImg" alt=""><div id="camOv"></div></div>
   <div class="cam-top">
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
+    <span class="livebtn" id="zoomLbl" hidden></span>
     <button class="btn livebtn" id="pyBtn">拼音 only</button>
   </div>
   <div class="cam-hint" id="camHint" style="display:none"></div>
@@ -485,7 +491,7 @@ let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
 const ZOOMS=[1,1.5,2,3,4];
 function startScan(src){
   if(!st.ocr.some(p=>p.installed)){toast('Download a text recognition pack first.');langFromTr=true;show('lang');return}
-  if(src==='camera'){show('cam');camOn=true;camHint('');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
+  if(src==='camera'){show('cam');camOn=true;camZoom=1;zoomLabel(1);camHint('');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
   else Native.scan(src);
 }
 /* ---- live camera: OCR frames arrive from native, translations are cached per text ---- */
@@ -528,19 +534,29 @@ function boxCss(r,s,ox,oy,pad){
   const cx=(rot?r.cx:r.x+r.w/2)*s+ox,cy=(rot?r.cy:r.y+r.h/2)*s+oy;
   return `left:${cx-w/2}px;top:${cy-h/2}px;width:${w}px;height:${h}px`+(rot?`;transform:rotate(${r.deg}deg)`:'');
 }
+/* View of the frozen photo: image drawn at scale S with its top-left at (ox,oy), in screen px. */
+let cv=null,suppressClick=false,camZoom=1;
+function camView(){
+  const W=$('camOv').clientWidth,H=$('camOv').clientHeight;
+  if(!cv||cv.W!==W||cv.H!==H){const s0=Math.max(W/scan.w,H/scan.h);cv={W,H,s0,S:s0,ox:(W-scan.w*s0)/2,oy:(H-scan.h*s0)/2}}
+  return cv;
+}
+function zoomLabel(z){const l=$('zoomLbl');l.hidden=z<1.05;l.textContent=z.toFixed(1)+'×'}
 function camLayout(){
-  const ov=$('camOv'),W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/scan.w,H/scan.h);
-  const ox=(W-scan.w*s)/2,oy=(H-scan.h*s)/2;
+  const ov=$('camOv'),v=camView(),img=$('camImg');
+  $('camStage').style.transform='';
+  img.style.cssText=`left:${v.ox}px;top:${v.oy}px;width:${scan.w*v.S}px;height:${scan.h*v.S}px`;
   ov.innerHTML='';
   scan.regions.forEach((r,i)=>{
     const d=document.createElement('div');d.className='rg';d.dataset.i=i;
-    d.style.cssText=boxCss(r,s,ox,oy,0);
+    d.style.cssText=boxCss(r,v.S,v.ox,v.oy,0);
     ov.appendChild(d);
   });
   scan.regions.forEach((_,i)=>updateRegion(i));
+  zoomLabel(v.S/v.s0);
 }
 function camFreeze(m){
-  camFrozen=true;const tok=++frozenTok;
+  camFrozen=true;cv=null;const tok=++frozenTok;
   clearTimeout(liveT);Native.live(false);
   $('vCam').classList.add('frozen');$('camImg').src=m.url;
   $('shutter').hidden=true;$('retake').hidden=false;
@@ -550,7 +566,7 @@ function camFreeze(m){
   if(!pyMode)(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
 }
 function camUnfreeze(leaving){
-  camFrozen=false;frozenTok++;
+  camFrozen=false;frozenTok++;cv=null;$('camStage').style.transform='';$('camImg').style.cssText='';zoomLabel(camZoom);
   $('vCam').classList.remove('frozen');$('camImg').removeAttribute('src');$('camOv').innerHTML='';
   $('shutter').hidden=false;$('retake').hidden=true;
   $('sheet').hidden=true;scan.sel=-1;
@@ -658,7 +674,7 @@ const regionClick=e=>{
   select(i);
   if(r.cache){r.show=true;updateRegion(i)}else translateRegion(i);
 };
-$('stage').addEventListener('click',regionClick);$('camOv').addEventListener('click',e=>{if(camFrozen)regionClick(e)});
+$('stage').addEventListener('click',regionClick);$('camOv').addEventListener('click',e=>{if(suppressClick){e.stopPropagation();return}if(camFrozen)regionClick(e)});
 $('scAll').onclick=async()=>{
   let skipped=false;
   for(let i=0;i<scan.regions.length;i++){if(await translateRegion(i,true)===false)skipped=true}
@@ -673,6 +689,71 @@ $('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.spe
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
 $('scCam').onclick=()=>startScan('camera');
+/* ---- pinch to zoom: live camera (hardware zoom) and frozen photo (zoom + pan) ---- */
+const dist2=p=>Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),mid2=p=>({x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2});
+const tpts=e=>[...e.touches].map(t=>({x:t.clientX,y:t.clientY}));
+let tg=null,zT=0;
+function tgBegin(e){
+  const p=tpts(e);tg=null;
+  if(p.length>=2)tg={mode:'pinch',d0:dist2(p),m0:mid2(p),k:1,a:{x:0,y:0},z0:camZoom,moved:true};
+  else if(p.length===1&&camFrozen&&cv&&cv.S>cv.s0*1.01)tg={mode:'pan',p0:p[0],k:1,a:{x:0,y:0},moved:false};
+}
+function tgCommit(){
+  if(!tg||!tg.moved){tg=null;return}
+  if(camFrozen&&(tg.k!==1||tg.a.x||tg.a.y)){
+    const v=cv,S2=v.S*tg.k;let ox=tg.a.x+tg.k*v.ox,oy=tg.a.y+tg.k*v.oy;
+    const iw=scan.w*S2,ih=scan.h*S2;
+    ox=iw<=v.W?(v.W-iw)/2:Math.min(0,Math.max(v.W-iw,ox));
+    oy=ih<=v.H?(v.H-ih)/2:Math.min(0,Math.max(v.H-ih,oy));
+    v.S=S2;v.ox=ox;v.oy=oy;camLayout();
+  }
+  suppressClick=true;setTimeout(()=>suppressClick=false,350);tg=null;
+}
+$('vCam').addEventListener('touchstart',e=>{if(e.target.closest('button')||!$('sheet').hidden&&e.target.closest('#sheet'))return;if(tg)tgCommit();tgBegin(e)},{passive:true});
+$('vCam').addEventListener('touchmove',e=>{
+  if(!tg)return;const p=tpts(e);
+  if(tg.mode==='pinch'&&p.length>=2){
+    let k=dist2(p)/tg.d0;const m=mid2(p);
+    if(camFrozen){
+      k=Math.min(Math.max(k,cv.s0/cv.S),cv.s0*6/cv.S);tg.k=k;tg.a={x:m.x-k*tg.m0.x,y:m.y-k*tg.m0.y};
+      $('camStage').style.transform=`translate(${tg.a.x}px,${tg.a.y}px) scale(${k})`;
+      zoomLabel(cv.S*k/cv.s0);
+    }else{
+      const z=Math.min(8,Math.max(1,tg.z0*k));
+      if(Math.abs(z-camZoom)>0.01){camZoom=z;zoomLabel(z);liveRegs=[];$('camOv').innerHTML='';
+        const now=Date.now();if(now-zT>60){zT=now;Native.zoom(z)}}
+    }
+    e.preventDefault();
+  }else if(tg.mode==='pan'&&p.length===1){
+    const dx=p[0].x-tg.p0.x,dy=p[0].y-tg.p0.y;
+    if(!tg.moved&&Math.hypot(dx,dy)<8)return;
+    tg.moved=true;tg.a={x:dx,y:dy};
+    $('camStage').style.transform=`translate(${dx}px,${dy}px)`;e.preventDefault();
+  }
+},{passive:false});
+const tgEnd=e=>{
+  if(tg&&tg.mode==='pinch'&&!camFrozen)Native.zoom(camZoom);
+  tgCommit();if(e.touches.length)tgBegin(e)};
+$('vCam').addEventListener('touchend',tgEnd,{passive:true});$('vCam').addEventListener('touchcancel',tgEnd,{passive:true});
+
+/* gallery scan view: pinch the picture (the scroll position keeps the pinch point steady) */
+let pz=null,pzRaf=0;
+$('viewer').addEventListener('touchstart',e=>{
+  if(e.touches.length!==2){pz=null;return}
+  const p=tpts(e),r=$('viewer').getBoundingClientRect(),m=mid2(p),st=$('stage');
+  pz={d0:dist2(p),z0:scan.zoom,fx:m.x-r.left,fy:m.y-r.top,
+      ax:($('viewer').scrollLeft+m.x-r.left)/st.offsetWidth,ay:($('viewer').scrollTop+m.y-r.top)/st.offsetHeight};
+},{passive:true});
+$('viewer').addEventListener('touchmove',e=>{
+  if(!pz||e.touches.length!==2)return;
+  const z=Math.min(6,Math.max(1,pz.z0*dist2(tpts(e))/pz.d0)),st=$('stage'),v=$('viewer');
+  scan.zoom=z;st.style.width=(z*100)+'%';$('zLbl').textContent=Math.round(z*100)+'%';
+  v.scrollLeft=pz.ax*st.offsetWidth-pz.fx;v.scrollTop=pz.ay*st.offsetHeight-pz.fy;
+  if(!pzRaf)pzRaf=requestAnimationFrame(()=>{pzRaf=0;refitAll()});
+  e.preventDefault();
+},{passive:false});
+$('viewer').addEventListener('touchend',()=>{pz=null},{passive:true});
+
 function setPy(on){
   pyMode=on;try{localStorage.setItem('py',on?'1':'0')}catch(e){}
   $('pyBtn').classList.toggle('pyon',on);$('scPy').classList.toggle('pyon',on);
