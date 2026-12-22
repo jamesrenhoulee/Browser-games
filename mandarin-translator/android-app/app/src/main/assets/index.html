@@ -161,6 +161,24 @@ textarea::placeholder{color:var(--mut)}
 .sheet hr{border:0;border-top:1px solid var(--line);margin:8px 0 0}
 
 .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:588px;margin:0 auto;background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:12px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9}
+/* tab bar + learn */
+.app.tabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:620px;margin:0 auto;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar button{flex:1;flex-direction:column;gap:2px;height:60px;font-size:12px;font-weight:600;color:var(--mut)}
+.tabbar button.on{color:var(--acc)}
+#vLearn{display:flex;flex-direction:column;min-height:calc(100vh - 76px - env(safe-area-inset-bottom))}
+#vLearn[hidden]{display:none}
+.lchips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.lchips::-webkit-scrollbar{display:none}
+.lchips button{flex:none;height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:15px}
+.lchips button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
+.lmid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px;padding:24px 4px}
+.lword{font-size:34px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.lword .zh{justify-content:center}
+.lword .c b{font-size:44px}.lword .c i{font-size:16px}
+.ltr{font-size:20px;color:var(--mut)}
+.lbot{display:flex;justify-content:center;padding:8px 0 4px}
+.lbot .btn{min-width:180px;height:52px;font-size:17px}
 [hidden]{display:none!important}
 #sheet.sheet{z-index:30}
 </style></head><body><div class="app">
@@ -211,6 +229,15 @@ textarea::placeholder{color:var(--mut)}
       <button class="icon" id="histClr" aria-label="Clear starred"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
     <div id="histList"></div>
   </div>
+</section>
+
+<!-- ============ Learn ============ -->
+<section id="vLearn" hidden>
+  <div class="top"><h1>Learn</h1>
+    <button class="icon acc" id="lSay" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
+  <div class="lchips" id="lChips"></div>
+  <div class="lmid"><div class="lword" id="lWord"></div><div class="ltr" id="lTr"></div></div>
+  <div class="lbot"><button class="btn pri" id="lNext"><svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>New word</button></div>
 </section>
 
 <!-- ============ Languages ============ -->
@@ -279,6 +306,10 @@ textarea::placeholder{color:var(--mut)}
   <div class="txt" id="shTr"></div>
 </div>
 
+<nav class="tabbar" id="tabbar">
+  <button id="tabTr" class="on"><svg viewBox="0 0 24 24"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>Translate</button>
+  <button id="tabLearn"><svg viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 014 4v13a3 3 0 00-3-3H2zM22 4h-6a4 4 0 00-4 4v13a3 3 0 013-3h7z"/></svg>Learn</button>
+</nav>
 <div class="toast" id="toast" hidden></div>
 
 <script src="pinyin-pro.js"></script>
@@ -315,13 +346,15 @@ function cells(text){
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
 let camOn=false,camFrozen=false,frozenTok=0;
-function show(v){$('vTr').hidden=v!=='tr';$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
+function show(v){$('vTr').hidden=v!=='tr';$('vLearn').hidden=v!=='learn';
+  const tb=v==='tr'||v==='learn';$('tabbar').hidden=!tb;document.querySelector('.app').classList.toggle('tabs',tb);$('tabTr').classList.toggle('on',v==='tr');$('tabLearn').classList.toggle('on',v==='learn');if(v==='learn')learnInit();$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
   document.documentElement.classList.toggle('cam',v==='cam');
   if(v!=='cam'&&camFrozen)camUnfreeze(true);
   if(v!=='cam'&&camOn){camOn=false;Native.camera(false);clearTimeout(liveT);$('camOv').innerHTML=''}
   if(v!=='scan')$('sheet').hidden=true;window.scrollTo(0,0)}
 window.goBack=()=>{
   if(!$('vCam').hidden&&camFrozen){camUnfreeze();return true}
+  if(!$('vLearn').hidden){show('tr');return true}
   if(!$('vCam').hidden||!$('vScan').hidden){show('tr');return true}
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
@@ -462,6 +495,58 @@ const openLang=()=>{langFromTr=true;show('lang')};
 $('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');
 document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
+
+/* ================= Learn: random word/phrase in a chosen language ================= */
+const LL=[['zh','中文 Mandarin','zh-CN'],['es','Español','es-ES'],['fr','Français','fr-FR'],['de','Deutsch','de-DE'],['ja','日本語','ja-JP'],['ko','한국어','ko-KR'],['it','Italiano','it-IT']];
+const LW=[
+ {en:'Hello',zh:'你好',es:'Hola',fr:'Bonjour',de:'Hallo',ja:'こんにちは',ko:'안녕하세요',it:'Ciao'},
+ {en:'Thank you',zh:'谢谢',es:'Gracias',fr:'Merci',de:'Danke',ja:'ありがとう',ko:'감사합니다',it:'Grazie'},
+ {en:'Goodbye',zh:'再见',es:'Adiós',fr:'Au revoir',de:'Auf Wiedersehen',ja:'さようなら',ko:'안녕히 가세요',it:'Arrivederci'},
+ {en:'Please',zh:'请',es:'Por favor',fr:'S’il vous plaît',de:'Bitte',ja:'お願いします',ko:'부탁합니다',it:'Per favore'},
+ {en:'Sorry',zh:'对不起',es:'Lo siento',fr:'Désolé',de:'Entschuldigung',ja:'ごめんなさい',ko:'죄송합니다',it:'Mi dispiace'},
+ {en:'Yes',zh:'是',es:'Sí',fr:'Oui',de:'Ja',ja:'はい',ko:'네',it:'Sì'},
+ {en:'No',zh:'不',es:'No',fr:'Non',de:'Nein',ja:'いいえ',ko:'아니요',it:'No'},
+ {en:'Water',zh:'水',es:'Agua',fr:'Eau',de:'Wasser',ja:'水',ko:'물',it:'Acqua'},
+ {en:'Food',zh:'食物',es:'Comida',fr:'Nourriture',de:'Essen',ja:'食べ物',ko:'음식',it:'Cibo'},
+ {en:'Friend',zh:'朋友',es:'Amigo',fr:'Ami',de:'Freund',ja:'友達',ko:'친구',it:'Amico'},
+ {en:'Love',zh:'爱',es:'Amor',fr:'Amour',de:'Liebe',ja:'愛',ko:'사랑',it:'Amore'},
+ {en:'Good morning',zh:'早上好',es:'Buenos días',fr:'Bonjour (le matin)',de:'Guten Morgen',ja:'おはよう',ko:'좋은 아침',it:'Buongiorno'},
+ {en:'Good night',zh:'晚安',es:'Buenas noches',fr:'Bonne nuit',de:'Gute Nacht',ja:'おやすみ',ko:'안녕히 주무세요',it:'Buonanotte'},
+ {en:'How are you?',zh:'你好吗？',es:'¿Cómo estás?',fr:'Comment ça va ?',de:'Wie geht’s?',ja:'お元気ですか？',ko:'어떻게 지내세요?',it:'Come stai?'},
+ {en:'What is your name?',zh:'你叫什么名字？',es:'¿Cómo te llamas?',fr:'Comment vous appelez-vous ?',de:'Wie heißt du?',ja:'お名前は何ですか？',ko:'이름이 뭐예요?',it:'Come ti chiami?'},
+ {en:'I don’t understand',zh:'我不明白',es:'No entiendo',fr:'Je ne comprends pas',de:'Ich verstehe nicht',ja:'わかりません',ko:'이해하지 못해요',it:'Non capisco'},
+ {en:'Where is the bathroom?',zh:'洗手间在哪里？',es:'¿Dónde está el baño?',fr:'Où sont les toilettes ?',de:'Wo ist die Toilette?',ja:'トイレはどこですか？',ko:'화장실이 어디예요?',it:'Dov’è il bagno?'},
+ {en:'How much is this?',zh:'这个多少钱？',es:'¿Cuánto cuesta esto?',fr:'Combien ça coûte ?',de:'Wie viel kostet das?',ja:'これはいくらですか？',ko:'이거 얼마예요?',it:'Quanto costa questo?'},
+ {en:'I would like coffee',zh:'我想要咖啡',es:'Quisiera un café',fr:'Je voudrais un café',de:'Ich möchte einen Kaffee',ja:'コーヒーをください',ko:'커피 주세요',it:'Vorrei un caffè'},
+ {en:'Delicious!',zh:'好吃！',es:'¡Delicioso!',fr:'Délicieux !',de:'Lecker!',ja:'おいしい！',ko:'맛있어요!',it:'Delizioso!'},
+ {en:'Cheers!',zh:'干杯！',es:'¡Salud!',fr:'Santé !',de:'Prost!',ja:'乾杯！',ko:'건배!',it:'Salute!'},
+ {en:'Help!',zh:'救命！',es:'¡Ayuda!',fr:'Au secours !',de:'Hilfe!',ja:'助けて！',ko:'도와주세요!',it:'Aiuto!'},
+ {en:'Nice to meet you',zh:'很高兴认识你',es:'Mucho gusto',fr:'Enchanté',de:'Freut mich',ja:'はじめまして',ko:'만나서 반갑습니다',it:'Piacere di conoscerti'},
+ {en:'I am hungry',zh:'我饿了',es:'Tengo hambre',fr:'J’ai faim',de:'Ich habe Hunger',ja:'お腹が空きました',ko:'배고파요',it:'Ho fame'},
+ {en:'Book',zh:'书',es:'Libro',fr:'Livre',de:'Buch',ja:'本',ko:'책',it:'Libro'},
+ {en:'Beautiful',zh:'美丽',es:'Hermoso',fr:'Beau',de:'Schön',ja:'美しい',ko:'아름다운',it:'Bello'},
+ {en:'Today',zh:'今天',es:'Hoy',fr:'Aujourd’hui',de:'Heute',ja:'今日',ko:'오늘',it:'Oggi'},
+ {en:'See you tomorrow',zh:'明天见',es:'Hasta mañana',fr:'À demain',de:'Bis morgen',ja:'また明日',ko:'내일 봐요',it:'A domani'},
+ {en:'Where are you from?',zh:'你是哪里人？',es:'¿De dónde eres?',fr:'D’où venez-vous ?',de:'Woher kommst du?',ja:'ご出身はどちらですか？',ko:'어디에서 왔어요?',it:'Di dove sei?'},
+ {en:'Do you speak English?',zh:'你会说英语吗？',es:'¿Hablas inglés?',fr:'Parlez-vous anglais ?',de:'Sprichst du Englisch?',ja:'英語を話せますか？',ko:'영어 할 줄 아세요?',it:'Parli inglese?'}
+];
+let lLang='zh',lCur=-1,lInit=false;
+try{lLang=localStorage.getItem('lLang')||'zh'}catch(e){}
+if(!LL.some(l=>l[0]===lLang))lLang='zh';
+function learnPick(){
+  let k;do{k=Math.floor(Math.random()*LW.length)}while(LW.length>1&&k===lCur);lCur=k;
+  const w=LW[k],t=w[lLang];
+  $('lWord').innerHTML=lLang==='zh'?`<div class="zh">${cells(t)}</div>`:esc(t);
+  $('lTr').textContent=w.en;
+}
+function learnChips(){
+  $('lChips').innerHTML=LL.map(l=>`<button data-l="${l[0]}" class="${l[0]===lLang?'on':''}">${l[1]}</button>`).join('');
+  $('lChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{lLang=b.dataset.l;try{localStorage.setItem('lLang',lLang)}catch(e){}learnChips();learnPick()});
+}
+function learnInit(){if(lInit)return;lInit=true;learnChips();learnPick()}
+$('lNext').onclick=learnPick;
+$('lSay').onclick=()=>{const t=LW[lCur]&&LW[lCur][lLang];if(t)Native.speak(t,LL.find(l=>l[0]===lLang)[2])};
+$('tabTr').onclick=()=>show('tr');$('tabLearn').onclick=()=>show('learn');
 
 /* ================= Scan: tap text in a picture to translate it in place ================= */
 let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
