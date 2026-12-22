@@ -179,6 +179,17 @@ textarea::placeholder{color:var(--mut)}
 .ltr{font-size:20px;color:var(--mut)}
 .lbot{display:flex;justify-content:center;padding:8px 0 4px}
 .lbot .btn{min-width:180px;height:52px;font-size:17px}
+/* callouts: translation boxes placed beside the selected text, joined by a line */
+.cl{position:absolute;inset:0;pointer-events:none;z-index:4}
+.cl svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;stroke-width:1.5}
+.cl line{stroke:var(--acc)}.cl circle{fill:var(--acc);stroke:none}
+.cl .sel line{stroke:#eab308}.cl .sel circle{fill:#eab308}
+.co{position:absolute;padding:.4em .6em;border-radius:.7em;background:var(--card);color:var(--fg);border:1.5px solid var(--acc);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:15px;line-height:1.3;overflow-wrap:anywhere;text-align:left}
+.co.sel{border-color:#eab308}
+.co .pyl{font-size:.75em;color:var(--acc);font-weight:500;line-height:1.2;margin-bottom:2px}
+.co .zh{gap:2px 1px}.co .c b{font-size:1.25em}.co .c i{font-size:.66em}
+.rg.wk{animation:wk .8s ease-in-out infinite alternate}
+@keyframes wk{from{background:rgba(250,204,21,.15)}to{background:rgba(250,204,21,.5)}}
 [hidden]{display:none!important}
 #sheet.sheet{z-index:30}
 </style></head><body><div class="app">
@@ -264,8 +275,7 @@ textarea::placeholder{color:var(--mut)}
     <button class="icon" id="scGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
   </div>
   <div class="tools" id="scTools" hidden>
-    <button class="btn sm pri" id="scAll">Translate all</button>
-    <button class="btn sm" id="scOrig">Show original</button>
+    <button class="btn sm" id="scOrig">Hide translations</button>
     <button class="btn sm" id="scPy">拼音 only</button>
   </div>
   <p class="lead" id="scHint" style="margin-top:10px"></p>
@@ -612,17 +622,16 @@ function camLayout(){
     d.style.cssText=boxCss(r,v.S,v.ox,v.oy,0);
     ov.appendChild(d);
   });
-  scan.regions.forEach((_,i)=>updateRegion(i));
+  scan.regions.forEach((_,i)=>updateRegion(i));drawCallouts();
   zoomLabel(v.S/v.s0);
 }
 function camFreeze(m){
-  camFrozen=true;cv=null;const tok=++frozenTok;
+  camFrozen=true;cv=null;++frozenTok;
   clearTimeout(liveT);Native.live(false);
   $('vCam').classList.add('frozen');$('camImg').src=m.url;
   $('shutter').hidden=true;$('retake').hidden=false;
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
-  camLayout();
-  if(!pyMode)(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
+  camLayout();camHint('Tap text to translate it');
 }
 function camUnfreeze(leaving){
   camFrozen=false;frozenTok++;cv=null;$('camStage').style.transform='';$('camImg').style.cssText='';zoomLabel(camZoom);
@@ -649,7 +658,7 @@ function scanShow(m){
   $('scBusy').hidden=true;$('sheet').hidden=true;pad();
   const img=$('scImg');img.onload=()=>{buildBoxes();refitAll()};img.src=m.url;
   $('vwrap').hidden=false;$('scTools').hidden=!scan.regions.length;
-  $('scHint').textContent='';
+  $('scHint').textContent=m.regions.length?'Tap text to translate it.':'No text found in that picture.';
   setZoom(1);
 }
 function buildBoxes(){
@@ -684,13 +693,72 @@ function updateRegion(i){
     return;
   }
   el.style.display='';
-  el.className='rg'+(scan.sel===i?' sel':'')+(r.show&&r.cache?' tr':'');
-  if(r.show&&r.cache)el.innerHTML=`<div class="rt">${r.cache.zh?`<div class="zh">${cells(r.cache.text)}</div>`:esc(r.cache.text)}</div>`;
-  else if(r.busy)el.innerHTML='<div class="rt wait"><span class="spin sm"></span></div>';
-  else el.innerHTML='';
-  if(r.show&&r.cache)fit(el,r);
+  el.className='rg'+(scan.sel===i?' sel':'')+(r.busy?' wk':'');
+  el.innerHTML='';
 }
-function refitAll(){scan.regions.forEach((_,i)=>updateRegion(i))}
+function refitAll(){scan.regions.forEach((_,i)=>updateRegion(i));drawCallouts()}
+
+/* ---- callouts: find free space near a box, place the translation there, join with a line ---- */
+function regRect(r,m){
+  let x,y,w,h;
+  if(r.deg){const a=r.deg*Math.PI/180,c=Math.abs(Math.cos(a)),n=Math.abs(Math.sin(a));
+    w=r.rw*c+r.rh*n;h=r.rw*n+r.rh*c;x=r.cx-w/2;y=r.cy-h/2}
+  else{x=r.x;y=r.y;w=r.w;h=r.h}
+  return {x:x*m.s+m.ox,y:y*m.s+m.oy,w:w*m.s,h:h*m.s};
+}
+const ovl=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+const clampN=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function findSpot(box,w,h,obst,B){
+  let best=null;
+  const bcx=box.x+box.w/2,bcy=box.y+box.h/2;
+  for(const d of [8,22,44,80,130]){
+    const xs=[box.x+(box.w-w)/2,box.x,box.x+box.w-w],ys=[box.y+(box.h-h)/2,box.y,box.y+box.h-h];
+    const cand=[];
+    xs.forEach(x=>{cand.push([x,box.y-d-h]);cand.push([x,box.y+box.h+d])});
+    ys.forEach(y=>{cand.push([box.x+box.w+d,y]);cand.push([box.x-d-w,y])});
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(q=>cand.push([q[0]<0?box.x-d-w:box.x+box.w+d,q[1]<0?box.y-d-h:box.y+box.h+d]));
+    for(const c of cand){
+      const x=clampN(c[0],B.x0,Math.max(B.x0,B.x1-w)),y=clampN(c[1],B.y0,Math.max(B.y0,B.y1-h)),R={x,y,w,h};
+      let o=0;for(const ob of obst)o+=ovl(R,ob);
+      const sc=o*50+Math.hypot(x+w/2-bcx,y+h/2-bcy);
+      if(!best||sc<best.sc)best={x,y,sc,o};
+    }
+    if(best&&best.o===0)break;   // free spot found at the nearest ring that has one
+  }
+  return best;
+}
+function drawCallouts(){
+  const frozen=camFrozen,host=frozen?$('camOv'):(!$('vScan').hidden?$('stage'):null);
+  if(!host)return;
+  host.querySelectorAll('.cl').forEach(e=>e.remove());
+  if(pyMode||!scan.regions.some(r=>r.show&&r.cache))return;
+  let m,B;
+  if(frozen){const v=camView();m={s:v.S,ox:v.ox,oy:v.oy};B={x0:4,y0:64,x1:v.W-4,y1:v.H-120}}
+  else{const W=host.clientWidth,H=host.clientHeight;m={s:W/scan.w,ox:0,oy:0};B={x0:2,y0:2,x1:W-2,y1:H-2}}
+  const layer=document.createElement('div');layer.className='cl';
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');layer.appendChild(svg);host.appendChild(layer);
+  const rects=scan.regions.map(r=>regRect(r,m));
+  const obst=rects.map(q=>({x:q.x-3,y:q.y-3,w:q.w+6,h:q.h+6}));
+  const order=scan.regions.map((_,i)=>i).filter(i=>scan.regions[i].show&&scan.regions[i].cache).sort((a,b)=>(b===scan.sel)-(a===scan.sel));
+  const maxW=Math.min(240,(B.x1-B.x0)*.5),fs=clampN((B.x1-B.x0)/26,11,15);
+  order.forEach(i=>{
+    const r=scan.regions[i],c=r.cache,el=document.createElement('div');
+    el.className='co'+(i===scan.sel?' sel':'');el.style.cssText=`visibility:hidden;left:0;top:0;max-width:${maxW}px;font-size:${fs}px`;
+    const pyl=HAN.test(r.text)?pinyinPro.pinyin(r.text):'';
+    el.innerHTML=(pyl?`<div class="pyl">${esc(pyl)}</div>`:'')+(c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text));
+    layer.appendChild(el);
+    const w=el.offsetWidth,h=el.offsetHeight,box=rects[i],spot=findSpot(box,w,h,obst,B);
+    el.style.left=spot.x+'px';el.style.top=spot.y+'px';el.style.visibility='';
+    obst.push({x:spot.x-2,y:spot.y-2,w:w+4,h:h+4});
+    const cx=spot.x+w/2,cy=spot.y+h/2,p1={x:clampN(cx,box.x,box.x+box.w),y:clampN(cy,box.y,box.y+box.h)},
+      p2={x:clampN(p1.x,spot.x,spot.x+w),y:clampN(p1.y,spot.y,spot.y+h)};
+    if(Math.hypot(p1.x-p2.x,p1.y-p2.y)>3){
+      const g=document.createElementNS(NS,'g');if(i===scan.sel)g.setAttribute('class','sel');
+      g.innerHTML=`<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/><circle cx="${p1.x}" cy="${p1.y}" r="3"/>`;
+      svg.appendChild(g);
+    }
+  });
+}
 function setZoom(z){
   scan.zoom=z;$('stage').style.width=(z*100)+'%';$('zLbl').textContent=Math.round(z*100)+'%';
   requestAnimationFrame(refitAll);
@@ -709,18 +777,18 @@ function showSheet(i){
 function select(i){
   const prev=scan.sel;scan.sel=i;
   if(prev>=0&&prev!==i)updateRegion(prev);
-  if(i>=0)updateRegion(i);
-  showSheet(i);
+  if(i>=0){updateRegion(i);camHint('')}
+  drawCallouts();showSheet(i);
 }
 function translateRegion(i,quiet){
   const r=scan.regions[i];if(r.busy||r.cache)return Promise.resolve(true);
   if(!anyInstalled()){if(!quiet)toast('Download a language first (Languages).');return Promise.resolve(false)}
-  r.busy=true;updateRegion(i);
+  r.busy=true;updateRegion(i);drawCallouts();
   return new Promise(res=>{
     const id=++rid;reqs[id]=m=>{
       r.busy=false;
       if(m.error){if(!quiet)toast(m.error)}else{r.cache={text:m.text,zh:tgtOf(m.direction)==='zh',src:srcOf(m.direction),tgt:tgtOf(m.direction)};r.show=true}
-      updateRegion(i);if(scan.sel===i)showSheet(i);res(!m.error);
+      updateRegion(i);drawCallouts();if(scan.sel===i)showSheet(i);res(!m.error);
     };
     Native.translate(id,'auto',r.text);
   });
@@ -728,17 +796,12 @@ function translateRegion(i,quiet){
 const regionClick=e=>{
   const el=e.target.closest('.rg');if(!el)return;
   const i=+el.dataset.i,r=scan.regions[i];
-  if(scan.sel===i&&r.cache){r.show=!r.show;updateRegion(i);showSheet(i);return}   // tap again: original <-> translation
+  if(scan.sel===i&&r.cache){r.show=!r.show;updateRegion(i);drawCallouts();showSheet(i);return}   // tap again: original <-> translation
   select(i);
-  if(r.cache){r.show=true;updateRegion(i)}else translateRegion(i);
+  if(r.cache){r.show=true;drawCallouts()}else translateRegion(i);
 };
 $('stage').addEventListener('click',regionClick);$('camOv').addEventListener('click',e=>{if(suppressClick){e.stopPropagation();return}if(camFrozen)regionClick(e)});
-$('scAll').onclick=async()=>{
-  let skipped=false;
-  for(let i=0;i<scan.regions.length;i++){if(await translateRegion(i,true)===false)skipped=true}
-  if(skipped)toast('Some text was skipped: its language pack isn’t downloaded.');
-};
-$('scOrig').onclick=()=>{scan.regions.forEach((r,i)=>{r.show=false;updateRegion(i)});if(scan.sel>=0)showSheet(scan.sel)};
+$('scOrig').onclick=()=>{scan.regions.forEach((r,i)=>{r.show=false;updateRegion(i)});drawCallouts();if(scan.sel>=0)showSheet(scan.sel)};
 $('zIn').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.min(k+1,ZOOMS.length-1)])};
 $('zOut').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.max(k-1,0)])};
 $('shClose').onclick=()=>select(-1);
@@ -817,8 +880,7 @@ function setPy(on){
   $('pyBtn').classList.toggle('pyon',on);$('scPy').classList.toggle('pyon',on);
   if(camOn&&!camFrozen){liveQ=[];drawLive();if(!on)liveTranslate()}
   if(camFrozen||!$('vScan').hidden){
-    scan.regions.forEach((_,i)=>updateRegion(i));
-    if(!on&&camFrozen){const tok=frozenTok;(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})()}
+    scan.regions.forEach((_,i)=>updateRegion(i));drawCallouts();
   }
 }
 $('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
