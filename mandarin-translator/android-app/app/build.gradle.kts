@@ -6,7 +6,6 @@ plugins {
 android {
     namespace = "app.mandarin.translator"
     compileSdk = 34
-    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "app.mandarin.translator"
@@ -15,9 +14,6 @@ android {
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = "1.0.${versionCode}"
         ndk { abiFilters += listOf("arm64-v8a") }
-        externalNativeBuild {
-            cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release") }
-        }
     }
 
     // A fixed (committed) debug key so every CI build has the same signature and
@@ -32,9 +28,6 @@ android {
     }
     buildTypes {
         getByName("debug") { isDebuggable = false }   // optimised native + JS, still debug-signed
-    }
-    externalNativeBuild {
-        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -52,6 +45,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    // On-device translation + language detection (models are downloaded per language via Google Play Services).
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     // ONNX Runtime runs the PaddleOCR models. The models themselves are downloaded by the app, not bundled.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
 }

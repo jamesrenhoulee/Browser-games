@@ -1,25 +1,103 @@
 package app.mandarin.translator
 
-/** Keeps loaded CTranslate2 engines and splits text into sentences like Argos does. */
-class Translator(private val models: ModelManager) {
-    private val engines = HashMap<String, Long>()
-    private val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-    private val splitter = Regex("(?<=[.!?。！？;；\\n])\\s*")
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-    @Synchronized
-    fun translate(direction: String, text: String): String {
-        val id = direction.replace('-', '_')
-        val handle = engines.getOrPut(id) {
-            val (dir, sp) = models.locate(id) ?: throw IllegalStateException("Language pack not installed")
-            Native.load(dir.absolutePath, sp.absolutePath, threads)
-        }
-        val sentences = text.split(splitter).map { it.trim() }.filter { it.isNotEmpty() }
-        if (sentences.isEmpty()) return ""
-        val out = Native.translate(handle, sentences.map { it.toByteArray() }.toTypedArray(), 4)
-        val parts = out.map { String(it, Charsets.UTF_8).replace('\u2581', ' ').replace(Regex("\\s+"), " ").trim() }
-        return parts.joinToString(if (direction.endsWith("zh")) "" else " ")
+/**
+ * On-device translation with Google ML Kit. Each language is its own downloadable model, managed by
+ * Google Play Services. Translating needs no network once the languages involved are downloaded.
+ */
+class Translator {
+    private val mgr = RemoteModelManager.getInstance()
+    @Volatile private var downloaded: Set<String> = emptySet()
+    private val clients = ConcurrentHashMap<String, com.google.mlkit.nl.translate.Translator>()
+    private val langId by lazy {
+        LanguageIdentification.getClient(LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.4f).build())
+    }
+    private val splitter = Regex("(?<=[.!?。！？;；\\n])\\s*")
+    private val han = Regex("[\\u3400-\\u4dbf\\u4e00-\\u9fff]")
+
+    private fun name(code: String): String = when (code) {
+        "zh" -> "Chinese (中文)"
+        else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
     }
 
-    @Synchronized
-    fun unload(id: String) { engines.remove(id)?.let { Native.free(it) } }
+    /** Re-reads which language models are on the device. */
+    fun refresh(done: () -> Unit) {
+        mgr.getDownloadedModels(TranslateRemoteModel::class.java)
+            .addOnSuccessListener { set -> downloaded = set.map { it.language }.toSet(); done() }
+            .addOnFailureListener { done() }
+    }
+
+    /** One entry per language ML Kit can translate: English and Chinese first, then A–Z. */
+    fun languagesJson(): JSONArray {
+        val all = TranslateLanguage.getAllLanguages()
+        val sorted = all.sortedWith(compareBy({ if (it == "en") 0 else if (it == "zh") 1 else 2 }, { name(it) }))
+        val arr = JSONArray()
+        for (c in sorted) arr.put(JSONObject().put("id", c).put("label", name(c)).put("installed", c in downloaded).put("lang", true))
+        return arr
+    }
+
+    fun download(code: String, ok: () -> Unit, fail: (String) -> Unit) {
+        mgr.download(TranslateRemoteModel.Builder(code).build(), DownloadConditions.Builder().build())
+            .addOnSuccessListener { refresh(ok) }
+            .addOnFailureListener { fail(it.message ?: "Download failed") }
+    }
+
+    fun delete(code: String, done: () -> Unit) {
+        clients.keys.filter { it.split("-").contains(code) }.forEach { clients.remove(it)?.close() }
+        mgr.deleteDownloadedModel(TranslateRemoteModel.Builder(code).build())
+            .addOnCompleteListener { refresh(done) }
+    }
+
+    private fun client(src: String, tgt: String) = clients.getOrPut("$src-$tgt") {
+        Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(tgt).build())
+    }
+
+    /** [direction] is "auto" or "<src>-<tgt>" in ML Kit language codes. */
+    fun translate(direction: String, text: String, cb: (text: String?, direction: String?, error: String?) -> Unit) {
+        if (text.isBlank()) { cb("", direction, null); return }
+        if (direction != "auto") {
+            val (s, t) = direction.split("-", limit = 2)
+            run(s, t, text, cb); return
+        }
+        langId.identifyLanguage(text.take(400)).addOnCompleteListener { task: Task<String> ->
+            var src = TranslateLanguage.fromLanguageTag(((if (task.isSuccessful) task.result else "und") ?: "und").substringBefore('-'))
+            if (src == null) src = if (han.containsMatchIn(text)) "zh" else "en"
+            if (src !in downloaded) { cb(null, null, "Download ${name(src)} in Languages first."); return@addOnCompleteListener }
+            val wanted = if (src == "zh") "en" else "zh"
+            val tgt = when {
+                wanted in downloaded -> wanted
+                else -> downloaded.firstOrNull { it != src } ?: wanted
+            }
+            if (tgt !in downloaded || tgt == src) { cb(null, null, "Download ${name(wanted)} in Languages first."); return@addOnCompleteListener }
+            run(src, tgt, text, cb)
+        }
+    }
+
+    private fun run(src: String, tgt: String, text: String, cb: (String?, String?, String?) -> Unit) {
+        val missing = listOf(src, tgt).firstOrNull { it !in downloaded }
+        if (missing != null) { cb(null, null, "Download ${name(missing)} in Languages first."); return }
+        val sentences = text.split(splitter).map { it.trim() }.filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        val c = client(src, tgt)
+        fun next(i: Int) {
+            if (i >= sentences.size) { cb(out.joinToString(if (tgt == "zh" || tgt == "ja") "" else " "), "$src-$tgt", null); return }
+            c.translate(sentences[i])
+                .addOnSuccessListener { out.add(it.trim()); next(i + 1) }
+                .addOnFailureListener { cb(null, null, it.message ?: "Translation failed") }
+        }
+        next(0)
+    }
 }

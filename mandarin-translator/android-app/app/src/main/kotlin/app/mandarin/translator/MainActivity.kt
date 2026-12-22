@@ -46,7 +46,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var models: ModelManager
     private lateinit var translator: Translator
-    private val worker = Executors.newSingleThreadExecutor()      // translations
     private val downloader = Executors.newCachedThreadPool()      // downloads
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -204,7 +203,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         models = ModelManager(this)
-        translator = Translator(models)
+        translator = Translator()
+        translator.refresh { emit(JSONObject().put("type", "refresh")) }
         ocr = OcrEngine(models)
         tts = TextToSpeech(this) { ttsReady = it == TextToSpeech.SUCCESS }
 
@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class Bridge {
-        @JavascriptInterface fun status(): String = models.status().toString()
+        @JavascriptInterface fun status(): String = models.status().put("packs", translator.languagesJson()).toString()
 
         @JavascriptInterface fun openStorageSettings() {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -278,6 +278,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface fun download(id: String) {
+            if (!id.startsWith("ocr_")) {
+                emit(JSONObject().put("type", "progress").put("id", id).put("stage", "Downloading").put("done", 0).put("total", 0))
+                runOnUiThread {
+                    translator.download(id,
+                        { emit(JSONObject().put("type", "done").put("id", id)) },
+                        { m -> emit(JSONObject().put("type", "error").put("id", id).put("msg", m)) })
+                }
+                return
+            }
             downloader.execute {
                 try {
                     models.download(id) { stage, done, total ->
@@ -339,16 +348,21 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)
 
         @JavascriptInterface fun remove(id: String) {
-            translator.unload(id); if (id.startsWith("ocr_")) ocr.reset(); models.remove(id)
-            emit(JSONObject().put("type", "removed").put("id", id))
+            if (id.startsWith("ocr_")) {
+                ocr.reset(); models.remove(id)
+                emit(JSONObject().put("type", "removed").put("id", id))
+            } else runOnUiThread {
+                translator.delete(id) { emit(JSONObject().put("type", "removed").put("id", id)) }
+            }
         }
 
         @JavascriptInterface fun translate(reqId: Int, direction: String, text: String) {
-            worker.execute {
-                val r = JSONObject().put("type", "result").put("reqId", reqId)
-                try { r.put("text", translator.translate(direction, text)) }
-                catch (e: Throwable) { r.put("error", e.message ?: e.toString()) }
-                emit(r)
+            runOnUiThread {
+                translator.translate(direction, text) { out, dir, err ->
+                    val r = JSONObject().put("type", "result").put("reqId", reqId)
+                    if (err != null) r.put("error", err) else r.put("text", out).put("direction", dir)
+                    emit(r)
+                }
             }
         }
     }

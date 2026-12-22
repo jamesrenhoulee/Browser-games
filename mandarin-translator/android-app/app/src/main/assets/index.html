@@ -236,8 +236,8 @@ textarea::placeholder{color:var(--mut)}
     <button class="icon" id="toTr" aria-label="Back" style="margin-left:-8px"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <h1>Languages</h1>
   </div>
-  <p class="lead">Download a pack once and it works offline from then on.</p>
-  <h2 class="sec">Translation</h2>
+  <p class="lead">Download a language once and it translates offline from then on. Models are managed by Google Play Services.</p>
+  <h2 class="sec">Languages</h2>
   <div id="packs"></div>
   <h2 class="sec">Text recognition</h2>
   <p class="lead sm">Lets Scan read Chinese and English text in photos.</p>
@@ -245,7 +245,7 @@ textarea::placeholder{color:var(--mut)}
 
   <div class="card note" id="storWarn" hidden>
     <h3>Keep packs after reinstalling</h3>
-    <p>Allow “All files access” and packs are stored in <code>/sdcard/Translator</code>, so they survive uninstalling the app. Without it, they’re kept in private app storage (safe across updates only).</p>
+    <p>Allow “All files access” and text-recognition packs are stored in <code>/sdcard/Translator</code>, so they survive uninstalling the app. Without it, they’re kept in private app storage (safe across updates only).</p>
     <button class="btn" id="grant">Allow storage access</button>
   </div>
   <p class="lead" id="storPath" style="margin-top:14px;font-size:13px;word-break:break-all"></p>
@@ -349,11 +349,15 @@ window.goBack=()=>{
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
 
-const PAIRS=[['en-zh','English → 中文'],['zh-en','中文 → English']];
+const lname=c=>((st.packs.find(p=>p.id===c)||{}).label||c);
+const srcOf=d=>(d||'').split('-')[0],tgtOf=d=>(d||'').split('-')[1];
+const ttsTag=c=>c==='zh'?'zh-CN':c==='en'?'en-US':c;
+function pairs(){const L=st.packs.filter(p=>p.installed).map(p=>p.id);const out=[];
+  L.forEach(a=>L.forEach(b=>{if(a!==b)out.push([a+'-'+b,lname(a)+' → '+lname(b)])}));return out}
 function setDir(d){dirSel=d;$('dirSelect').value=d}
 function renderTr(){
   const sel=$('dirSelect');
-  const opts=[['auto','Auto-detect'],...PAIRS.filter(p=>installed(p[0].replace('-','_')))];
+  const opts=[['auto','Auto-detect'],...pairs()];
   sel.innerHTML=opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
   if(!opts.some(o=>o[0]===dirSel))dirSel='auto';
   sel.value=dirSel;
@@ -377,9 +381,9 @@ function renderHist(){
   $('hist').hidden=!hist.length;
   const box=$('histList');box.innerHTML='';
   hist.forEach((h,k)=>{
-    const zhSrc=h.d==='zh-en';
+    const zhSrc=srcOf(h.d)==='zh',zhDst=tgtOf(h.d)==='zh';
     const d=document.createElement('div');d.className='card hi';
-    d.innerHTML=`<button class="icon unstar" aria-label="Remove star"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button><div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhSrc?esc(h.o):cells(h.o)}</div></div>`;
+    d.innerHTML=`<button class="icon unstar" aria-label="Remove star"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button><div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhDst?cells(h.o):esc(h.o)}</div></div>`;
     d.querySelector('.unstar').onclick=e=>{e.stopPropagation();hist.splice(k,1);histSave();renderHist();updateStar()};
     d.onclick=()=>{setDir(h.d);$('in').value=h.i;autosize();showResult(h.d,h.i,h.o);window.scrollTo(0,0)};
     box.appendChild(d);
@@ -392,7 +396,8 @@ function packCard(p,box){
   d.innerHTML=`<div><div class="nm">${esc(p.label)}</div>${p.desc&&!b&&!p.installed?`<div class="chip">${esc(p.desc)}</div><br>`:''}${status}</div><div class="act"></div>`+
     (b?`<div class="bar ${b.pct==null?'ind':''}"><i style="width:${b.pct==null?40:b.pct}%"></i></div>`:'');
   const btn=document.createElement('button');
-  if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
+  if(b&&!p.lang){btn.hidden=true}
+  else if(b){btn.className='btn sm';btn.textContent='Cancel';btn.onclick=()=>Native.cancel(p.id)}
   else if(p.installed){btn.className='btn sm danger';btn.innerHTML=ICON.del+'Delete';btn.onclick=()=>{if(confirm('Delete '+p.label+'?'))Native.remove(p.id)}}
   else{btn.className='btn sm pri';btn.innerHTML=ICON.dl+'Download';btn.onclick=()=>{busy[p.id]={text:'Starting…',pct:null};Native.download(p.id);renderLang()}}
   d.querySelector('.act').appendChild(btn);
@@ -416,6 +421,7 @@ window.onNative=m=>{
   else if(m.type==='error'){delete busy[m.id];refresh();if(m.msg!=='Cancelled')toast('Download failed: '+m.msg)}
   else if(m.type==='result'){const f=reqs[m.reqId];delete reqs[m.reqId];f&&f(m)}
   else if(m.type==='toast')toast(m.msg);
+  else if(m.type==='refresh')refresh();
   else if(m.type==='ocr_start'){if(camOn)camHint('Reading text…');else scanLoading()}
   else if(m.type==='ocr_cancel'){}
   else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){Native.live(true);camHint('')}else scanFail()}
@@ -426,9 +432,10 @@ window.onNative=m=>{
 
 function resetOut(){const o=$('dstb');resultUI(false);$('src').hidden=true;last={};o.className='out placeholder';o.textContent='Your translation appears here.'}
 function swap(){
-  const cur=dirSel!=='auto'?dirSel:(last.direction||(HAN.test($('in').value)?'zh-en':'en-zh'));
-  const next=cur==='en-zh'?'zh-en':'en-zh';
-  if(!installed(next.replace('-','_'))){toast('Download the '+(next==='en-zh'?'English → 中文':'中文 → English')+' pack first (Languages)');return}
+  const cur=dirSel!=='auto'?dirSel:last.direction;
+  if(!cur){toast('Translate something first, or pick a language pair.');return}
+  const next=tgtOf(cur)+'-'+srcOf(cur);
+  if(!installed(srcOf(cur))||!installed(tgtOf(cur))){toast('Download both languages first (Languages)');return}
   setDir(next);
   if(last.plain){$('in').value=last.plain;autosize();go()}   // translation becomes the new input
   else resetOut();
@@ -439,30 +446,27 @@ function go(){
   clearTimeout(goT);
   const text=$('in').value.trim();
   if(!text){curReq=0;resetOut();return}
-  let dir=dirSel;if(dir==='auto')dir=HAN.test(text)?'zh-en':'en-zh';
   const out=$('dstb');
-  if(!installed(dir.replace('-','_'))){
-    curReq=0;resultUI(false);out.className='out err';out.textContent='This language pack isn’t downloaded yet. Open Languages to get it.';return;
-  }
+  if(!anyInstalled()){curReq=0;resultUI(false);out.className='out err';out.textContent='Download a language first (Languages).';return}
   if(!last.plain){out.className='out';out.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>'}   // otherwise keep the previous result until the new one arrives
   const id=++rid;curReq=id;reqs[id]=r=>{
     if(id!==curReq)return;
     if(r.error){last={};resultUI(false);out.className='out err';out.textContent=r.error;return}
-    showResult(dir,text,r.text);
+    showResult(r.direction,text,r.text);
   };
-  Native.translate(id,dir,text);
+  Native.translate(id,dirSel,text);
 }
 function showResult(dir,text,res){
-  const out=$('dstb');last={direction:dir,plain:res,input:text};const zh=dir==='en-zh';
-  $('src').hidden=zh;if(!zh)$('srcb').innerHTML=cells(text);
+  const out=$('dstb');last={direction:dir,plain:res,input:text};const zhS=srcOf(dir)==='zh',zh=tgtOf(dir)==='zh';
+  $('src').hidden=!zhS;if(zhS)$('srcb').innerHTML=cells(text);
   if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(res)}</div>`}
   else{out.className='out';out.textContent=res}
   resultUI(true);updateStar();
 }
 function say(which){
-  const zh=last.direction==='en-zh'?which==='dst':which==='src';
+  const code=which==='dst'?tgtOf(last.direction):srcOf(last.direction);
   const t=which==='dst'?last.plain:last.input;if(!t)return;
-  Native.speak(t,zh?'zh-CN':'en-US');
+  Native.speak(t,ttsTag(code));
 }
 function copy(text){
   const t=text||last.plain;if(!t)return;
@@ -497,17 +501,15 @@ function startScan(src){
 /* ---- live camera: OCR frames arrive from native, translations are cached per text ---- */
 function camHint(t){const h=$('camHint');h.textContent=t;h.style.display=t?'':'none'}
 let live=true,liveT=0,liveRegs=[],liveDims=null,liveCache=new Map(),liveQ=[],liveBusy=false;
-function liveDir(t){return HAN.test(t)?'zh-en':'en-zh'}
 function liveTranslate(){
   if(liveBusy||!liveQ.length)return;
-  const t=liveQ.shift(),dir=liveDir(t);
-  if(!installed(dir.replace('-','_'))){liveCache.set(t,{text:t,zh:false,skip:true});liveTranslate();return}
+  const t=liveQ.shift();
   liveBusy=true;
   const id=++rid;reqs[id]=r=>{liveBusy=false;
-    liveCache.set(t,r.error?{text:t,zh:false,skip:true}:{text:r.text,zh:dir==='en-zh'});
+    liveCache.set(t,r.error?{text:t,zh:false,skip:true}:{text:r.text,zh:tgtOf(r.direction)==='zh'});
     if(liveCache.size>300)liveCache.delete(liveCache.keys().next().value);
     drawLive();liveTranslate()};
-  Native.translate(id,dir,t);
+  Native.translate(id,'auto',t);
 }
 function drawLive(){
   const ov=$('camOv');ov.innerHTML='';
@@ -654,16 +656,15 @@ function select(i){
 }
 function translateRegion(i,quiet){
   const r=scan.regions[i];if(r.busy||r.cache)return Promise.resolve(true);
-  const dir=HAN.test(r.text)?'zh-en':'en-zh';
-  if(!installed(dir.replace('-','_'))){if(!quiet)toast('Download the '+(dir==='en-zh'?'English → 中文':'中文 → English')+' pack (Languages) first.');return Promise.resolve(false)}
+  if(!anyInstalled()){if(!quiet)toast('Download a language first (Languages).');return Promise.resolve(false)}
   r.busy=true;updateRegion(i);
   return new Promise(res=>{
     const id=++rid;reqs[id]=m=>{
       r.busy=false;
-      if(m.error){toast(m.error)}else{r.cache={text:m.text,zh:dir==='en-zh'};r.show=true}
-      updateRegion(i);if(scan.sel===i)showSheet(i);res(true);
+      if(m.error){if(!quiet)toast(m.error)}else{r.cache={text:m.text,zh:tgtOf(m.direction)==='zh',src:srcOf(m.direction),tgt:tgtOf(m.direction)};r.show=true}
+      updateRegion(i);if(scan.sel===i)showSheet(i);res(!m.error);
     };
-    Native.translate(id,dir,r.text);
+    Native.translate(id,'auto',r.text);
   });
 }
 const regionClick=e=>{
@@ -683,8 +684,8 @@ $('scOrig').onclick=()=>{scan.regions.forEach((r,i)=>{r.show=false;updateRegion(
 $('zIn').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.min(k+1,ZOOMS.length-1)])};
 $('zOut').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.max(k-1,0)])};
 $('shClose').onclick=()=>select(-1);
-$('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text,HAN.test(r.text)?'zh-CN':'en-US')};
-$('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.speak(r.cache.text,r.cache.zh?'zh-CN':'en-US')};
+$('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text,r.cache?ttsTag(r.cache.src):(HAN.test(r.text)?'zh-CN':'en-US'))};
+$('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.speak(r.cache.text,ttsTag(r.cache.tgt))};
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
 $('scCam').onclick=()=>startScan('camera');
