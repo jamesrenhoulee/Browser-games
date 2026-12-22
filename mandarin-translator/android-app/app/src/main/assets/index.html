@@ -185,7 +185,7 @@ textarea::placeholder{color:var(--mut)}
 <!-- ============ Translate ============ -->
 <section id="vTr">
   <div class="top">
-    <h1>Translator<span class="sub">Works offline</span></h1>
+    <h1>Translator</h1>
     <button class="btn sm" id="toLang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>Languages</button>
   </div>
 
@@ -561,7 +561,6 @@ function camFreeze(m){
   $('vCam').classList.add('frozen');$('camImg').src=m.url;
   $('shutter').hidden=true;$('retake').hidden=false;
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
-  camHint(scan.regions.length?'':'No text found — tap Retake');
   camLayout();
   if(!pyMode)(async()=>{for(let i=0;i<scan.regions.length&&camFrozen&&tok===frozenTok;i++)await translateRegion(i,true)})();
 }
@@ -584,13 +583,13 @@ function scanLoading(){
   show('scan');$('sheet').hidden=true;
   $('scBusy').hidden=false;$('vwrap').hidden=true;$('scTools').hidden=true;$('scHint').textContent='';
 }
-function scanFail(){$('scBusy').hidden=true;$('scHint').textContent=scan.url?'Tap highlighted text to translate it.':'Could not read that picture. Try another.';$('vwrap').hidden=!scan.url;$('scTools').hidden=!scan.regions.length}
+function scanFail(){$('scBusy').hidden=true;$('scHint').textContent=scan.url?'':'Could not read that picture. Try another.';$('vwrap').hidden=!scan.url;$('scTools').hidden=!scan.regions.length}
 function scanShow(m){
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
   $('scBusy').hidden=true;$('sheet').hidden=true;pad();
   const img=$('scImg');img.onload=()=>{buildBoxes();refitAll()};img.src=m.url;
   $('vwrap').hidden=false;$('scTools').hidden=!scan.regions.length;
-  $('scHint').textContent=scan.regions.length?'Tap highlighted text to translate it.':'No text found. Try a clearer or closer photo.';
+  $('scHint').textContent='';
   setZoom(1);
 }
 function buildBoxes(){
