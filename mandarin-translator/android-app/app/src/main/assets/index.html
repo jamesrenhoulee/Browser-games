@@ -21,7 +21,6 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 /* top bar */
 .top{display:flex;align-items:center;gap:12px;padding:16px 0 14px}
 .top h1{flex:1;margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.top .sub{display:block;font-size:13px;font-weight:500;color:var(--mut);letter-spacing:0;margin-top:1px}
 
 /* buttons */
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
@@ -29,7 +28,6 @@ button:disabled{opacity:.45;cursor:default}
 .btn{height:44px;padding:0 18px;border-radius:12px;font-weight:600;border:1px solid var(--line);background:var(--card)}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}
 .btn.danger{color:var(--bad)}
-.btn.block{width:100%;height:50px;font-size:17px}
 .btn.sq{width:44px;padding:0}
 .btn.sm{height:38px;padding:0 14px;font-size:15px}
 .icon{width:40px;height:40px;border-radius:10px;color:var(--mut)}
@@ -42,9 +40,7 @@ button:disabled{opacity:.45;cursor:default}
 .card-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
 .card-b{padding:4px 16px 16px}
 
-/* segmented control */
 .dirrow{display:flex;gap:8px;align-items:stretch}
-.dirrow .seg{flex:1}
 .swap{flex:none;width:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--acc);box-shadow:var(--shadow)}
 .swap:active{filter:brightness(.94)}
 .sel{position:relative;flex:1;min-width:0}
@@ -71,10 +67,7 @@ html.cam,html.cam body{background:transparent!important}
 .cam-top .icon,.cam-bot .icon{color:#fff;background:rgba(0,0,0,.35);border-radius:50%;width:48px;height:48px}
 .cam-top .sp{flex:1}
 .livebtn{height:40px;padding:0 16px;border-radius:20px;background:rgba(0,0,0,.4);color:#fff;font-weight:600;font-size:14px;gap:8px}
-.livebtn .dot{width:9px;height:9px;border-radius:50%;background:#94a3b8}
 .livebtn.pyon,.btn.pyon{background:var(--acc);border-color:var(--acc);color:#fff}
-.livebtn.on{background:var(--acc)}.livebtn.on .dot{background:#fff;animation:pulse 1.2s infinite}
-@keyframes pulse{50%{opacity:.35}}
 .shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.55);background-clip:padding-box;flex:none}
 .shutter:active{transform:scale(.94)}
 .cam-hint{position:absolute;left:0;right:0;bottom:130px;text-align:center;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none}
@@ -89,11 +82,6 @@ html.cam,html.cam body{background:transparent!important}
 .hi .zh{gap:6px 1px}
 .hi .c b{font-size:20px}.hi .c i{font-size:11px}.hi .c.o b{font-size:16px}
 .hi .hs .c b{font-size:16px}.hi .hs .c i{font-size:10px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--line);border-radius:14px}
-.seg button{height:40px;border-radius:10px;font-size:14px;font-weight:600;color:var(--mut);padding:0 2px;overflow:hidden}
-.seg button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(15,23,42,.12)}
-
-@media(max-width:340px){.seg button{font-size:13px}}
 /* input */
 textarea{display:block;width:100%;min-height:128px;max-height:38vh;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:19px;line-height:1.5;padding:4px 16px 8px}
 textarea::placeholder{color:var(--mut)}
@@ -129,11 +117,6 @@ textarea::placeholder{color:var(--mut)}
 .bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .2s}
 .bar.ind i{width:40%;animation:ind 1.1s ease-in-out infinite alternate}
 @keyframes ind{from{margin-left:0}to{margin-left:60%}}
-.note{padding:14px 16px}
-.note h3{margin:0 0 4px;font-size:16px}
-.note p{margin:0 0 12px;color:var(--mut);font-size:14px}
-.note code{font-size:12px;display:inline-block}
-.note .btn{width:100%}
 .banner{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--acc-soft);border-color:transparent;box-shadow:none}
 .banner p{margin:0;flex:1;font-size:15px}
 
@@ -243,12 +226,6 @@ textarea::placeholder{color:var(--mut)}
   <p class="lead sm">Lets Scan read Chinese and English text in photos.</p>
   <div id="ocrPacks"></div>
 
-  <div class="card note" id="storWarn" hidden>
-    <h3>Keep packs after reinstalling</h3>
-    <p>Allow “All files access” and text-recognition packs are stored in <code>/sdcard/Translator</code>, so they survive uninstalling the app. Without it, they’re kept in private app storage (safe across updates only).</p>
-    <button class="btn" id="grant">Allow storage access</button>
-  </div>
-  <p class="lead" id="storPath" style="margin-top:14px;font-size:13px;word-break:break-all"></p>
 </section>
 
 <!-- ============ Scan ============ -->
@@ -308,7 +285,7 @@ textarea::placeholder{color:var(--mut)}
 <script>
 const $=id=>document.getElementById(id);
 const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/, HANRUN=/([\u3400-\u4dbf\u4e00-\u9fff]+)/;
-let st={packs:[],ocr:[],storage:{}},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
+let st={packs:[],ocr:[]},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
 const installed=id=>(st.packs.find(p=>p.id===id)||{}).installed;
 const anyInstalled=()=>st.packs.some(p=>p.installed);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -406,9 +383,6 @@ function packCard(p,box){
 function renderLang(){
   const box=$('packs');box.innerHTML='';st.packs.forEach(p=>packCard(p,box));
   const ob=$('ocrPacks');ob.innerHTML='';st.ocr.forEach(p=>packCard(p,ob));
-  const s=st.storage||{};
-  $('storWarn').hidden=!!s.shared;
-  $('storPath').textContent=s.path?'Storage: '+s.path:'';
 }
 function render(){renderTr();renderLang()}
 window.refresh=()=>{st=JSON.parse(Native.status());render()};
@@ -487,7 +461,6 @@ $('swap').onclick=swap;$('cam').onclick=()=>startScan('camera');$('gal').onclick
 const openLang=()=>{langFromTr=true;show('lang')};
 $('toLang').onclick=openLang;$('toLang2').onclick=openLang;
 $('toTr').onclick=()=>show('tr');
-$('grant').onclick=()=>Native.openStorageSettings();
 document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
 
 /* ================= Scan: tap text in a picture to translate it in place ================= */

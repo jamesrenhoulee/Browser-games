@@ -3,8 +3,8 @@
 Kotlin + WebView UI; translation runs on-device with **Google ML Kit Translation** (needs Google Play Services), language detection with ML Kit Language ID, text-in-photos with PaddleOCR via ONNX Runtime. Pinyin is added in the UI with pinyin-pro.
 
 - **Models are not in the APK.** The *Languages* screen downloads one ML Kit model per language (managed by Google Play Services; no progress bar) and the PaddleOCR (PP-OCRv3, ONNX Runtime) text-in-photos pack (Chinese + English, ~13 MB; hosted as release `ocr-models`). One-time, needs internet.
-- **Scan:** take or pick a photo; text regions are outlined. Tap one to highlight it and see the translation (with pinyin) replace it in place; tap again to flip back. Pinch-free zoom buttons let you reach small text.
-- **OCR packs survive reinstall** if you grant “All files access”: they're stored in `/sdcard/Translator/`. Otherwise they're in app-private storage. ML Kit language models are stored by Play Services.
+- **Scan:** live camera view (or a photo from the gallery); text regions are outlined. Tap one to highlight it and see the translation (with pinyin) replace it in place; tap again to flip back. Pinch to zoom.
+- **Storage:** the OCR pack lives in app-private storage (`files/ocr`); ML Kit language models are stored by Google Play Services. No storage permissions are needed.
 - Needs Android 11+ (minSdk 30), arm64 phone.
 
 ## Build (GitHub Actions)

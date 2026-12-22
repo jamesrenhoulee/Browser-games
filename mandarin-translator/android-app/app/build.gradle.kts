@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "app.mandarin.translator"
-        minSdk = 30            // Android 11+: needed for "All files access" shared model folder
+        minSdk = 30
         targetSdk = 34
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = "1.0.${versionCode}"
@@ -27,14 +27,14 @@ android {
         }
     }
     buildTypes {
-        getByName("debug") { isDebuggable = false }   // optimised native + JS, still debug-signed
+        getByName("debug") { isDebuggable = false }   // optimised, still debug-signed
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    packaging { jniLibs { useLegacyPackaging = false; pickFirsts += "**/libc++_shared.so" } }
+    packaging { jniLibs { useLegacyPackaging = false } }
 }
 
 dependencies {

@@ -3,7 +3,7 @@ package app.mandarin.translator
 import android.graphics.Bitmap
 
 /** Android wrapper around [PaddleOcr]: loads the downloaded pack lazily and converts bitmaps. */
-class OcrEngine(private val models: ModelManager) {
+class OcrEngine(private val models: OcrModels) {
     private var engine: PaddleOcr? = null
     private var key: String? = null
 
@@ -12,7 +12,7 @@ class OcrEngine(private val models: ModelManager) {
 
     @Synchronized
     fun recognize(bmp: Bitmap): List<OcrRegion> {
-        val (det, rec) = models.ocrFiles() ?: throw IllegalStateException("Text recognition pack isn't installed")
+        val (det, rec) = models.files() ?: throw IllegalStateException("Text recognition pack isn't installed")
         val k = "${det.absolutePath}:${det.length()}:${rec.length()}"
         if (engine == null || key != k) {
             reset()

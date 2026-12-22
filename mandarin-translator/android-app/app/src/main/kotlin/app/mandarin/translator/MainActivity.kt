@@ -1,15 +1,12 @@
 package app.mandarin.translator
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.Manifest
 import android.content.pm.PackageManager
@@ -28,7 +25,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
 import java.io.File
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -44,7 +40,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
-    private lateinit var models: ModelManager
+    private lateinit var models: OcrModels
     private lateinit var translator: Translator
     private val downloader = Executors.newCachedThreadPool()      // downloads
     private var tts: TextToSpeech? = null
@@ -202,7 +198,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        models = ModelManager(this)
+        models = OcrModels(this)
         translator = Translator()
         translator.refresh { emit(JSONObject().put("type", "refresh")) }
         ocr = OcrEngine(models)
@@ -265,17 +261,6 @@ class MainActivity : AppCompatActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun status(): String = models.status().put("packs", translator.languagesJson()).toString()
-
-        @JavascriptInterface fun openStorageSettings() {
-            if (Build.VERSION.SDK_INT >= 30) {
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-            }
-        }
 
         @JavascriptInterface fun download(id: String) {
             if (!id.startsWith("ocr_")) {
