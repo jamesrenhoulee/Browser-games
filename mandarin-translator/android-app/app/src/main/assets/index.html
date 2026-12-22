@@ -186,6 +186,7 @@ textarea::placeholder{color:var(--mut)}
 .cl .sel line{stroke:#eab308}.cl .sel circle{fill:#eab308}
 .co{position:absolute;padding:.4em .6em;border-radius:.7em;background:var(--card);color:var(--fg);border:1.5px solid var(--acc);box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:15px;line-height:1.3;overflow-wrap:anywhere;text-align:left}
 .co.sel{border-color:#eab308}
+.cl.pym .pyl{font-size:1.1em;font-weight:600;margin:0}
 .co .pyl{font-size:.75em;color:var(--acc);font-weight:500;line-height:1.2;margin-bottom:2px}
 .co .zh{gap:2px 1px}.co .c b{font-size:1.25em}.co .c i{font-size:.66em}
 .rg.wk{animation:wk .8s ease-in-out infinite alternate}
@@ -583,20 +584,24 @@ function drawLive(){
   const ov=$('camOv');ov.innerHTML='';
   if(!liveDims||!live)return;
   const W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/liveDims.w,H/liveDims.h);
-  const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3;
+  const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3,vis=[];
   liveRegs.forEach(r=>{
     const cx=(r.deg?r.cx:r.x+r.w/2)*s+ox,cy=(r.deg?r.cy:r.y+r.h/2)*s+oy;
     if(cx<-50||cy<-50||cx>W+50||cy>H+50)return;
     const d=document.createElement('div');d.className='rg';
     d.style.cssText=boxCss(r,s,ox,oy,pd);
-    const c=pyMode?(HAN.test(r.text)?{text:r.text,zh:true}:{skip:true,none:true}):liveCache.get(r.text);
-    if(c&&c.none)return;
+    if(pyMode){if(HAN.test(r.text)){ov.appendChild(d);vis.push(r)}return}
+    const c=liveCache.get(r.text);
     if(c&&!c.skip){
       d.className='rg tr';
       d.innerHTML=`<div class="rt${pyMode?' py':''}">${c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text)}</div>`;
       ov.appendChild(d);fit(d,{lines:r.lines,cache:c});
     }else ov.appendChild(d);
   });
+  if(pyMode&&vis.length){   // pinyin only: callouts beside the boxed text
+    const m={s,ox,oy};
+    layoutCallouts(ov,vis.map(r=>regRect(r,m)),vis.map((r,k)=>({k,sel:false,html:pyHtml(r.text)})),{x0:4,y0:64,x1:W-4,y1:H-130});
+  }
 }
 /* CSS for a region box (px), tilted text gets a rotated box. pad is in screen px. */
 function boxCss(r,s,ox,oy,pad){
@@ -686,11 +691,9 @@ function fit(el,r){
 }
 function updateRegion(i){
   const r=scan.regions[i],el=boxEl(i);if(!el)return;
-  if(pyMode){   // pinyin only: original characters with pinyin beneath, no translation
-    const han=HAN.test(r.text);el.style.display=han?'':'none';
-    el.className='rg'+(scan.sel===i?' sel':'')+' tr';
-    if(han){el.innerHTML=`<div class="rt py"><div class="zh">${cells(r.text)}</div></div>`;fit(el,r)}
-    return;
+  if(pyMode){   // pinyin only: box the Chinese text; pinyin goes in a callout beside it
+    el.style.display=HAN.test(r.text)?'':'none';
+    el.className='rg'+(scan.sel===i?' sel':'');el.innerHTML='';return;
   }
   el.style.display='';
   el.className='rg'+(scan.sel===i?' sel':'')+(r.busy?' wk':'');
@@ -731,29 +734,39 @@ function drawCallouts(){
   const frozen=camFrozen,host=frozen?$('camOv'):(!$('vScan').hidden?$('stage'):null);
   if(!host)return;
   host.querySelectorAll('.cl').forEach(e=>e.remove());
-  if(pyMode||!scan.regions.some(r=>r.show&&r.cache))return;
+  const want=r=>pyMode?HAN.test(r.text):(r.show&&r.cache);
+  if(!scan.regions.some(want))return;
   let m,B;
   if(frozen){const v=camView();m={s:v.S,ox:v.ox,oy:v.oy};B={x0:4,y0:64,x1:v.W-4,y1:v.H-120}}
   else{const W=host.clientWidth,H=host.clientHeight;m={s:W/scan.w,ox:0,oy:0};B={x0:2,y0:2,x1:W-2,y1:H-2}}
-  const layer=document.createElement('div');layer.className='cl';
+  const items=[];
+  scan.regions.forEach((r,i)=>{if(!want(r))return;
+    items.push({k:i,sel:i===scan.sel,html:pyMode?pyHtml(r.text):calloutHtml(r)})});
+  items.sort((a,b)=>b.sel-a.sel);
+  layoutCallouts(host,scan.regions.map(r=>regRect(r,m)),items,B);
+}
+function pyHtml(t){return `<div class="pyl">${esc(pinyinPro.pinyin(t))}</div>`}
+function calloutHtml(r){
+  const c=r.cache,pyl=HAN.test(r.text)?pinyinPro.pinyin(r.text):'';
+  return (pyl?`<div class="pyl">${esc(pyl)}</div>`:'')+(c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text));
+}
+/* rects: every text box (obstacles) in host px; items: {k: index into rects, html, sel}, placed in order */
+function layoutCallouts(host,rects,items,B){
+  const layer=document.createElement('div');layer.className='cl'+(pyMode?' pym':'');
   const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');layer.appendChild(svg);host.appendChild(layer);
-  const rects=scan.regions.map(r=>regRect(r,m));
   const obst=rects.map(q=>({x:q.x-3,y:q.y-3,w:q.w+6,h:q.h+6}));
-  const order=scan.regions.map((_,i)=>i).filter(i=>scan.regions[i].show&&scan.regions[i].cache).sort((a,b)=>(b===scan.sel)-(a===scan.sel));
   const maxW=Math.min(240,(B.x1-B.x0)*.5),fs=clampN((B.x1-B.x0)/26,11,15);
-  order.forEach(i=>{
-    const r=scan.regions[i],c=r.cache,el=document.createElement('div');
-    el.className='co'+(i===scan.sel?' sel':'');el.style.cssText=`visibility:hidden;left:0;top:0;max-width:${maxW}px;font-size:${fs}px`;
-    const pyl=HAN.test(r.text)?pinyinPro.pinyin(r.text):'';
-    el.innerHTML=(pyl?`<div class="pyl">${esc(pyl)}</div>`:'')+(c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text));
-    layer.appendChild(el);
-    const w=el.offsetWidth,h=el.offsetHeight,box=rects[i],spot=findSpot(box,w,h,obst,B);
+  items.forEach(it=>{
+    const el=document.createElement('div');
+    el.className='co'+(it.sel?' sel':'');el.style.cssText=`visibility:hidden;left:0;top:0;max-width:${maxW}px;font-size:${fs}px`;
+    el.innerHTML=it.html;layer.appendChild(el);
+    const w=el.offsetWidth,h=el.offsetHeight,box=rects[it.k],spot=findSpot(box,w,h,obst,B);
     el.style.left=spot.x+'px';el.style.top=spot.y+'px';el.style.visibility='';
     obst.push({x:spot.x-2,y:spot.y-2,w:w+4,h:h+4});
     const cx=spot.x+w/2,cy=spot.y+h/2,p1={x:clampN(cx,box.x,box.x+box.w),y:clampN(cy,box.y,box.y+box.h)},
       p2={x:clampN(p1.x,spot.x,spot.x+w),y:clampN(p1.y,spot.y,spot.y+h)};
     if(Math.hypot(p1.x-p2.x,p1.y-p2.y)>3){
-      const g=document.createElementNS(NS,'g');if(i===scan.sel)g.setAttribute('class','sel');
+      const g=document.createElementNS(NS,'g');if(it.sel)g.setAttribute('class','sel');
       g.innerHTML=`<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/><circle cx="${p1.x}" cy="${p1.y}" r="3"/>`;
       svg.appendChild(g);
     }
