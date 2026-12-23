@@ -35,6 +35,10 @@ class OcrEngine(private val models: OcrModels) {
     @Synchronized
     fun recognize(bmp: Bitmap): List<OcrRegion> = ready().recognizeRegions(rgb(bmp))
 
+    /** Same, with the top candidates (and probabilities) for every recognised character. */
+    @Synchronized
+    fun recognizeLineCandidates(bmp: Bitmap): List<PaddleOcr.CharCands> = ready().recognizeLineCandidates(rgb(bmp))
+
     /** Reads a pre-cropped single line (used for handwriting). Returns text and confidence. */
     @Synchronized
     fun recognizeLine(bmp: Bitmap): Pair<String, Float> = ready().recognizeLine(rgb(bmp))

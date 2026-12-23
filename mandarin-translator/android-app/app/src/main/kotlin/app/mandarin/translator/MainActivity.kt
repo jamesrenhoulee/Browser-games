@@ -338,8 +338,11 @@ class MainActivity : AppCompatActivity() {
                     val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         ?: throw IllegalStateException("Could not read the drawing")
-                    val (text, conf) = ocr.recognizeLine(bmp)
-                    r.put("text", text).put("conf", conf.toDouble())
+                    val cands = ocr.recognizeLineCandidates(bmp)
+                    val arr = JSONArray()
+                    for (c in cands) arr.put(JSONObject()
+                        .put("c", JSONArray(c.chars)).put("p", JSONArray(c.probs.map { it.toDouble() })))
+                    r.put("text", cands.joinToString("") { it.chars[0] }).put("chars", arr)
                 } catch (e: Throwable) { r.put("error", e.message ?: e.toString()) }
                 emit(r)
             }

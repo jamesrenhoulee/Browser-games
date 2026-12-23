@@ -200,6 +200,14 @@ textarea::placeholder{color:var(--mut)}
 .inkres .card{padding:12px 16px;display:flex;align-items:center;gap:8px}
 .inkres .ib{flex:1;min-width:0}
 .inkres .zh .c b{font-size:36px}
+.inkres .c.ink{background:none;border:0;border-radius:8px;padding:2px 3px;flex-direction:column;color:inherit}
+.inkres .c.ink.low{background:rgba(234,179,8,.25);box-shadow:inset 0 -2px 0 #eab308}
+.inkres .c.ink.open{outline:2px solid var(--acc)}
+.alts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.alts[hidden]{display:none}
+.alts .alt{flex-direction:column;gap:0;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.alts .alt.on{border-color:var(--acc);background:var(--acc-soft)}
+.alts .alt b{font-size:24px;font-weight:500}.alts .alt span{font-size:11px;color:var(--mut)}
 .inkres .it{color:var(--mut);margin-top:6px;font-size:16px}
 .inkres .im{margin-top:12px}
 [hidden]{display:none!important}
@@ -652,23 +660,43 @@ function inkRecognize(){
     if(gen!==inkGen)return;
     await inkLoadDict();if(gen!==inkGen)return;
     const box=$('inkRes');box.innerHTML='';
-    const texts=rs.map(r=>r.error?null:(r.text||'').replace(/\s+/g,''));
+    const words=rs.map(r=>r.error?[]:(r.chars||[]));
     const err=rs.find(r=>r.error);
-    if(err&&!texts.some(Boolean)){box.innerHTML=`<p class="err" style="margin-top:14px">${esc(err.error)}</p>`;return}
-    texts.forEach(t=>{if(t)box.appendChild(inkCard(t))});
-    if(!texts.some(Boolean))box.innerHTML='<p class="lead" style="margin-top:14px">Couldn’t recognise that. Try writing larger and clearer.</p>';
+    if(err&&!words.some(w=>w.length)){box.innerHTML=`<p class="err" style="margin-top:14px">${esc(err.error)}</p>`;return}
+    words.forEach(w=>{if(w.length)box.appendChild(inkCard(w))});
+    if(!words.some(w=>w.length))box.innerHTML='<p class="lead" style="margin-top:14px">Couldn’t recognise that. Try writing larger and clearer.</p>';
   });
 }
-function inkCard(t){
+const LOWP=.6;   // below this probability a character is highlighted as uncertain
+/* One result card per word. cs = [{c:[alt chars], p:[probabilities]}]; tap a character to see/pick alternatives. */
+function inkCard(cs){
   const d=document.createElement('div');d.className='card';
-  const e=inkDict.get(t),han=HAN.test(t);
-  d.innerHTML=`<div class="ib"><div class="zh">${e?cellsP(t,e.p):cells(t)}</div><div class="it">${e?esc(e.e):(han&&anyInstalled()?'<span class="spin sm"></span>':'')}</div></div>
+  const sel=cs.map(()=>0);let open=-1,tReq=0;
+  d.innerHTML=`<div class="ib"><div class="zh"></div><div class="alts" hidden></div><div class="it"></div></div>
     <button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button>`;
-  d.querySelector('button').onclick=()=>Native.speak(t,'zh-CN');
-  if(!e&&han){const it=d.querySelector('.it');
-    if(!anyInstalled())it.textContent='Download Chinese in Languages for a translation.';
-    else{const id=++rid;reqs[id]=r=>{it.textContent=r.error?'':r.text};Native.translate(id,'zh-en',t)}}
-  return d;
+  const zh=d.querySelector('.zh'),alts=d.querySelector('.alts'),it=d.querySelector('.it');
+  const word=()=>cs.map((x,i)=>x.c[sel[i]]).join('');
+  function render(){
+    const t=word(),e=inkDict.get(t),ch=[...t];
+    let py=e&&e.p.split(' ').length===ch.length?e.p.split(' '):null;
+    if(!py){try{py=pinyinPro.pinyin(t,{type:'array'})}catch(_){py=[]}}
+    zh.innerHTML=ch.map((c,i)=>{
+      const low=cs[i].p[sel[i]]<LOWP;
+      return `<button class="c ink${low?' low':''}${open===i?' open':''}" data-i="${i}"><b>${esc(c)}</b><i>${HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></button>`}).join('');
+    zh.querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;open=open===i?-1:i;render()});
+    if(open>=0){
+      alts.hidden=false;
+      alts.innerHTML=cs[open].c.map((c,j)=>`<button class="alt${j===sel[open]?' on':''}" data-j="${j}"><b>${esc(c)}</b><span>${Math.round(cs[open].p[j]*100)}%</span></button>`).join('');
+      alts.querySelectorAll('button').forEach(b=>b.onclick=()=>{sel[open]=+b.dataset.j;open=-1;render()});
+    }else alts.hidden=true;
+    const rq=++tReq;
+    if(e)it.textContent=e.e;
+    else if(!HAN.test(t))it.textContent='';
+    else if(!anyInstalled())it.textContent='Download Chinese in Languages for a translation.';
+    else{it.innerHTML='<span class="spin sm"></span>';const id=++rid;reqs[id]=r=>{if(rq===tReq)it.textContent=r.error?'':r.text};Native.translate(id,'zh-en',t)}
+  }
+  d.querySelector(':scope>button').onclick=()=>Native.speak(word(),'zh-CN');
+  render();return d;
 }
 
 /* ================= Scan: tap text in a picture to translate it in place ================= */

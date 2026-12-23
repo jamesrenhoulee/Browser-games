@@ -269,6 +269,44 @@ class PaddleOcr(
 
     // ================================================================= recognition
 
+    /** One recognised character with its best alternatives (most likely first): [chars] and their probabilities [probs]. */
+    class CharCands(val chars: List<String>, val probs: List<Float>)
+
+    /** Like [recognizeLine] but also returns the top [k] candidate characters for every recognised character. */
+    fun recognizeLineCandidates(img: RgbImage, k: Int = 3): List<CharCands> {
+        val box = Box(img.width / 2f, img.height / 2f, 1f, 0f, img.width.toFloat(), img.height.toFloat())
+        return recognizeDetailed(img, box, k)
+    }
+
+    private fun recognizeDetailed(img: RgbImage, box: Box, k: Int): List<CharCands> {
+        val h = REC_H
+        val w = max(8, (h * box.len / box.th).toInt())
+        val input = FloatArray(3 * h * w)
+        sampleRotated(img, box, w, h, input)
+        var logits = FloatArray(0); var steps = 0; var classes = 0
+        runOnce(rec, recIn, input, longArrayOf(1, 3, h.toLong(), w.toLong())) { buf, shape ->
+            steps = shape[1].toInt(); classes = shape[2].toInt()
+            logits = FloatArray(steps * classes); buf.get(logits)
+        }
+        fun best(s: Int): Int { var b = 0; var bv = -Float.MAX_VALUE; val o = s * classes
+            for (c in 0 until classes) if (logits[o + c] > bv) { bv = logits[o + c]; b = c }; return b }
+        val out = ArrayList<CharCands>()
+        var s = 0
+        while (s < steps) {
+            val c = best(s)
+            if (c == 0 || c >= chars.size) { s++; continue }
+            // a run of identical winners is one character: take the step where it is most certain
+            var e = s; var peak = s
+            while (e + 1 < steps && best(e + 1) == c) { e++; if (logits[e * classes + c] > logits[peak * classes + c]) peak = e }
+            val o = peak * classes
+            // top-k real characters at that step (the CTC blank is not a character)
+            val idx = (1 until minOf(classes, chars.size)).filter { chars[it].isNotBlank() }.sortedByDescending { logits[o + it] }.take(k)
+            out.add(CharCands(idx.map { chars[it] }, idx.map { logits[o + it] }))
+            s = e + 1
+        }
+        return out
+    }
+
     private fun recognize(img: RgbImage, box: Box): Pair<String, Float> {
         val h = REC_H
         val w = max(8, (h * box.len / box.th).toInt())
