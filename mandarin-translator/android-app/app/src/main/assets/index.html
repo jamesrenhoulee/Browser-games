@@ -200,14 +200,17 @@ textarea::placeholder{color:var(--mut)}
 .inkres .card{padding:12px 16px;display:flex;align-items:center;gap:8px}
 .inkres .ib{flex:1;min-width:0}
 .inkres .zh .c b{font-size:36px}
-.inkres .c.ink{background:none;border:0;border-radius:8px;padding:2px 3px;flex-direction:column;color:inherit}
-.inkres .c.ink.low{background:rgba(234,179,8,.25);box-shadow:inset 0 -2px 0 #eab308}
-.inkres .c.ink.open{outline:2px solid var(--acc)}
-.alts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-.alts[hidden]{display:none}
-.alts .alt{flex-direction:column;gap:0;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
-.alts .alt.on{border-color:var(--acc);background:var(--acc-soft)}
-.alts .alt b{font-size:24px;font-weight:500}.alts .alt span{font-size:11px;color:var(--mut)}
+.inkres .card.ink-phrase{display:block;padding:8px 14px 14px}
+.ip-h{display:flex;align-items:center;min-height:36px}.ip-h .lbl{flex:1;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.ip-cols{display:flex;flex-wrap:wrap;gap:4px 2px;align-items:flex-start}
+.ip-col{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:44px}
+.ip-col.gap{margin-left:14px}
+.ip-col .c.ink{align-items:center;border-radius:8px;padding:2px 4px;margin-bottom:4px}
+.ip-col .c.ink.low{background:rgba(234,179,8,.25);box-shadow:inset 0 -2px 0 #eab308}
+.ip-col .alt{flex-direction:column;gap:0;padding:2px 4px;border-radius:8px;border:1px solid var(--line);background:var(--card);min-height:42px;justify-content:center}
+.ip-col .alt.none{border-color:transparent;background:none}
+.ip-col .alt.on{border-color:var(--acc);background:var(--acc-soft)}
+.ip-col .alt b{font-size:20px;font-weight:500;line-height:1.1}.ip-col .alt span{font-size:10px;color:var(--mut);line-height:1.1}
 .inkres .it{color:var(--mut);margin-top:6px;font-size:16px}
 .inkres .im{margin-top:12px}
 [hidden]{display:none!important}
@@ -663,39 +666,38 @@ function inkRecognize(){
     const words=rs.map(r=>r.error?[]:(r.chars||[]));
     const err=rs.find(r=>r.error);
     if(err&&!words.some(w=>w.length)){box.innerHTML=`<p class="err" style="margin-top:14px">${esc(err.error)}</p>`;return}
-    words.forEach(w=>{if(w.length)box.appendChild(inkCard(w))});
-    if(!words.some(w=>w.length))box.innerHTML='<p class="lead" style="margin-top:14px">Couldn’t recognise that. Try writing larger and clearer.</p>';
+    const ws=words.filter(w=>w.length);if(ws.length)box.appendChild(inkPhrase(ws));
+    if(!ws.length)box.innerHTML='<p class="lead" style="margin-top:14px">Couldn’t recognise that. Try writing larger and clearer.</p>';
   });
 }
 const LOWP=.6;   // below this probability a character is highlighted as uncertain
-/* One result card per word. cs = [{c:[alt chars], p:[probabilities]}]; tap a character to see/pick alternatives. */
-function inkCard(cs){
-  const d=document.createElement('div');d.className='card';
-  const sel=cs.map(()=>0);let open=-1,tReq=0;
-  d.innerHTML=`<div class="ib"><div class="zh"></div><div class="alts" hidden></div><div class="it"></div></div>
-    <button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button>`;
-  const zh=d.querySelector('.zh'),alts=d.querySelector('.alts'),it=d.querySelector('.it');
+/* One row for the whole canvas: the phrase (best guess, with pinyin) and, in each character's column, its top 3
+   predictions as sub-rows. Tap a sub-row to choose that character instead. words = [[{c:[alts],p:[probs]}]] */
+function inkPhrase(words){
+  const d=document.createElement('div');d.className='card ink-phrase';
+  const cs=[];words.forEach(w=>w.forEach((x,i)=>cs.push({c:x.c,p:x.p,gap:i===0&&cs.length>0})));
+  const sel=cs.map(()=>0);let tReq=0;
+  d.innerHTML='<div class="ip-h"><span class="lbl">Prediction</span><button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div><div class="ip-cols"></div><div class="it"></div>';
+  const cols=d.querySelector('.ip-cols'),it=d.querySelector('.it');
   const word=()=>cs.map((x,i)=>x.c[sel[i]]).join('');
   function render(){
     const t=word(),e=inkDict.get(t),ch=[...t];
     let py=e&&e.p.split(' ').length===ch.length?e.p.split(' '):null;
     if(!py){try{py=pinyinPro.pinyin(t,{type:'array'})}catch(_){py=[]}}
-    zh.innerHTML=ch.map((c,i)=>{
-      const low=cs[i].p[sel[i]]<LOWP;
-      return `<button class="c ink${low?' low':''}${open===i?' open':''}" data-i="${i}"><b>${esc(c)}</b><i>${HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></button>`}).join('');
-    zh.querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;open=open===i?-1:i;render()});
-    if(open>=0){
-      alts.hidden=false;
-      alts.innerHTML=cs[open].c.map((c,j)=>`<button class="alt${j===sel[open]?' on':''}" data-j="${j}"><b>${esc(c)}</b><span>${Math.round(cs[open].p[j]*100)}%</span></button>`).join('');
-      alts.querySelectorAll('button').forEach(b=>b.onclick=()=>{sel[open]=+b.dataset.j;open=-1;render()});
-    }else alts.hidden=true;
+    cols.innerHTML=cs.map((x,i)=>{
+      const c=x.c[sel[i]],low=x.p[sel[i]]<LOWP;
+      let h=`<div class="ip-col${x.gap?' gap':''}"><div class="c ink${low?' low':''}"><b>${esc(c)}</b><i>${HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></div>`;
+      for(let j=0;j<3;j++)h+=x.c[j]!==undefined?`<button class="alt${j===sel[i]?' on':''}" data-i="${i}" data-j="${j}"><b>${esc(x.c[j])}</b><span>${Math.round(x.p[j]*100)}%</span></button>`:'<span class="alt none"></span>';
+      return h+'</div>';
+    }).join('');
+    cols.querySelectorAll('button.alt').forEach(b=>b.onclick=()=>{sel[+b.dataset.i]=+b.dataset.j;render()});
     const rq=++tReq;
     if(e)it.textContent=e.e;
     else if(!HAN.test(t))it.textContent='';
     else if(!anyInstalled())it.textContent='Download Chinese in Languages for a translation.';
     else{it.innerHTML='<span class="spin sm"></span>';const id=++rid;reqs[id]=r=>{if(rq===tReq)it.textContent=r.error?'':r.text};Native.translate(id,'zh-en',t)}
   }
-  d.querySelector(':scope>button').onclick=()=>Native.speak(word(),'zh-CN');
+  d.querySelector('.ip-h button').onclick=()=>Native.speak(word(),'zh-CN');
   render();return d;
 }
 
