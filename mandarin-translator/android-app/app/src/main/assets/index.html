@@ -640,8 +640,8 @@ function inkWords(){
 }
 /* draw one word's strokes black-on-white, scaled so a typical character is ~96px tall (what the recogniser expects) */
 function inkCrop(w,S){
-  const b=w.box,ref=Math.max(b.y1-b.y0,Math.min(S,b.x1-b.x0>b.y1-b.y0?S:b.y1-b.y0),20),k=96/ref,lw=7;
-  const padX=28,H=144,W=Math.max(60,Math.round((b.x1-b.x0)*k+2*padX));
+  const b=w.box,ref=Math.max(b.y1-b.y0,Math.min(S,b.x1-b.x0>b.y1-b.y0?S:b.y1-b.y0),20),k=96/ref,lw=5;
+  const padX=14,H=124,W=Math.max(40,Math.round((b.x1-b.x0)*k+2*padX));   // tight crop: lots of margin makes the recogniser guess wrong
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,W,H);x.strokeStyle='#000';x.lineWidth=lw;x.lineCap='round';x.lineJoin='round';
   const ox=padX-b.x0*k,oy=H/2-((b.y0+b.y1)/2)*k;
