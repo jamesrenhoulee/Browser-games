@@ -478,8 +478,9 @@ window.onNative=m=>{
   else if(m.type==='refresh')refresh();
   else if(m.type==='ocr_start'){if(camOn)camHint('Reading text…');else scanLoading()}
   else if(m.type==='ocr_cancel'){}
-  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){Native.live(true);camHint('')}else scanFail()}
-  else if(m.type==='scan_result'){if(camOn)camFreeze(m);else scanShow(m)}
+  else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){camWait=false;if(camFrozen)camUnfreeze();else{Native.live(true);camHint('')}}else scanFail()}
+  else if(m.type==='scan_preview'){if(camOn&&camWait)camFreeze(m,true)}
+  else if(m.type==='scan_result'){if(camOn){if(camWait){camWait=false;camFreeze(m)}}else scanShow(m)}
   else if(m.type==='live_result')liveResult(m);
   else if(m.type==='cam_denied'){camOn=false;show('tr')}
 };
@@ -776,16 +777,18 @@ function camLayout(){
   scan.regions.forEach((_,i)=>updateRegion(i));drawCallouts();
   zoomLabel(v.S/v.s0);
 }
-function camFreeze(m){
-  camFrozen=true;cv=null;++frozenTok;
+let camWait=false;   // a captured photo is waiting for its text boxes
+function camFreeze(m,preview){
+  const keep=camFrozen&&scan.url===m.url;   // same picture already on screen (preview): keep the user's zoom/pan
+  camFrozen=true;if(!keep)cv=null;++frozenTok;
   clearTimeout(liveT);Native.live(false);
-  $('vCam').classList.add('frozen');$('camImg').src=m.url;
+  $('vCam').classList.add('frozen');if(!keep)$('camImg').src=m.url;
   $('shutter').hidden=true;$('retake').hidden=false;
-  scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:m.regions.map(r=>({...r,cache:null,show:false,busy:false}))};
-  camLayout();camHint('Tap text to translate it');
+  scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:(m.regions||[]).map(r=>({...r,cache:null,show:false,busy:false}))};
+  camLayout();camHint(preview?'Reading text…':m.regions.length?'Tap text to translate it':'No text found. Tap Retake.');
 }
 function camUnfreeze(leaving){
-  camFrozen=false;frozenTok++;cv=null;$('camStage').style.transform='';$('camImg').style.cssText='';zoomLabel(camZoom);
+  camWait=false;camFrozen=false;frozenTok++;cv=null;$('camStage').style.transform='';$('camImg').style.cssText='';zoomLabel(camZoom);
   $('vCam').classList.remove('frozen');$('camImg').removeAttribute('src');$('camOv').innerHTML='';
   $('shutter').hidden=false;$('retake').hidden=true;
   $('sheet').hidden=true;scan.sel=-1;
@@ -1045,7 +1048,7 @@ function setPy(on){
 $('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
 setPy(pyMode);
 $('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
-$('shutter').onclick=()=>{Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
+$('shutter').onclick=()=>{camWait=true;Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
 $('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 

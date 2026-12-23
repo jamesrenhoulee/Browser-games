@@ -174,6 +174,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 val bmp = loadBitmap(uri)
                 File(capturesDir(), "scan.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                val url = "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}"
+                // show the picture right away; the text boxes follow when OCR finishes
+                emit(JSONObject().put("type", "scan_preview").put("url", url).put("w", bmp.width).put("h", bmp.height))
                 val regions = JSONArray()
                 for (r in ocr.recognize(bmp)) {
                     val pad = 3
@@ -187,7 +190,7 @@ class MainActivity : AppCompatActivity() {
                         .put("rw", r.rw.toDouble() + 2 * pad).put("rh", r.rh.toDouble() + 2 * pad).put("deg", r.deg.toDouble()))
                 }
                 emit(JSONObject().put("type", "scan_result")
-                    .put("url", "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}")
+                    .put("url", url)
                     .put("w", bmp.width).put("h", bmp.height).put("regions", regions))
             } catch (e: Throwable) {
                 emit(JSONObject().put("type", "ocr_error").put("msg", e.message ?: e.toString()))
