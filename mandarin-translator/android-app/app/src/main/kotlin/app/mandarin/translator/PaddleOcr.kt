@@ -92,6 +92,10 @@ class PaddleOcr(
 
     fun recognizeRegions(img: RgbImage): List<OcrRegion> = groupIntoRegions(recognizeLines(img))
 
+    /** Recognises [img] as a single, already-cropped line of text (no detection step), e.g. handwriting. */
+    fun recognizeLine(img: RgbImage): Pair<String, Float> =
+        recognize(img, Box(img.width / 2f, img.height / 2f, 1f, 0f, img.width.toFloat(), img.height.toFloat()))
+
     fun recognizeLines(img: RgbImage): List<OcrLine> {
         val out = ArrayList<OcrLine>()
         for (b in detect(img)) {

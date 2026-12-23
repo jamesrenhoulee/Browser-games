@@ -193,6 +193,15 @@ textarea::placeholder{color:var(--mut)}
 .co .zh{gap:2px 1px}.co .c b{font-size:1.25em}.co .c i{font-size:.66em}
 .rg.wk{animation:wk .8s ease-in-out infinite alternate}
 @keyframes wk{from{background:rgba(250,204,21,.15)}to{background:rgba(250,204,21,.5)}}
+/* write tab */
+#inkWrap{position:relative;margin-top:8px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);overflow:hidden}
+#inkCv{display:block;width:100%;height:42vh;min-height:240px;touch-action:none;cursor:crosshair}
+#inkHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;color:var(--mut);pointer-events:none}
+.inkres .card{padding:12px 16px;display:flex;align-items:center;gap:8px}
+.inkres .ib{flex:1;min-width:0}
+.inkres .zh .c b{font-size:36px}
+.inkres .it{color:var(--mut);margin-top:6px;font-size:16px}
+.inkres .im{margin-top:12px}
 [hidden]{display:none!important}
 #sheet.sheet{z-index:30}
 </style></head><body><div class="app">
@@ -253,6 +262,15 @@ textarea::placeholder{color:var(--mut)}
   <div class="lmid"><div class="lword" id="lWord"></div><div class="ltr" id="lTr"></div></div>
   <p class="lcr">Mandarin words: HSK 3.0 list with CC-CEDICT definitions (CC BY-SA 4.0).</p>
   <div class="lbot"><button class="btn pri" id="lNext"><svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>New word</button></div>
+</section>
+
+<!-- ============ Write ============ -->
+<section id="vWrite" hidden>
+  <div class="top"><h1>Write</h1>
+    <button class="icon" id="inkUndo" aria-label="Undo stroke"><svg viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 00-15-6.7L3 13"/></svg></button>
+    <button class="icon" id="inkClr" aria-label="Clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
+  <div id="inkWrap"><canvas id="inkCv"></canvas><div id="inkHint">Draw one or more Chinese words here.<br>Stroke order doesn’t matter.</div></div>
+  <div class="inkres" id="inkRes"></div>
 </section>
 
 <!-- ============ Languages ============ -->
@@ -322,6 +340,7 @@ textarea::placeholder{color:var(--mut)}
 
 <nav class="tabbar" id="tabbar">
   <button id="tabTr" class="on"><svg viewBox="0 0 24 24"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>Translate</button>
+  <button id="tabWrite"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Write</button>
   <button id="tabLearn"><svg viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 014 4v13a3 3 0 00-3-3H2zM22 4h-6a4 4 0 00-4 4v13a3 3 0 013-3h7z"/></svg>Learn</button>
 </nav>
 <div class="toast" id="toast" hidden></div>
@@ -360,15 +379,15 @@ function cells(text){
 
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
 let camOn=false,camFrozen=false,frozenTok=0;
-function show(v){$('vTr').hidden=v!=='tr';$('vLearn').hidden=v!=='learn';
-  const tb=v==='tr'||v==='learn';$('tabbar').hidden=!tb;document.querySelector('.app').classList.toggle('tabs',tb);$('tabTr').classList.toggle('on',v==='tr');$('tabLearn').classList.toggle('on',v==='learn');if(v==='learn')learnInit();$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
+function show(v){$('vTr').hidden=v!=='tr';$('vLearn').hidden=v!=='learn';$('vWrite').hidden=v!=='write';
+  const tb=v==='tr'||v==='learn'||v==='write';$('tabbar').hidden=!tb;document.querySelector('.app').classList.toggle('tabs',tb);$('tabTr').classList.toggle('on',v==='tr');$('tabLearn').classList.toggle('on',v==='learn');$('tabWrite').classList.toggle('on',v==='write');if(v==='write')inkSize();if(v==='learn')learnInit();$('vLang').hidden=v!=='lang';$('vScan').hidden=v!=='scan';$('vCam').hidden=v!=='cam';
   document.documentElement.classList.toggle('cam',v==='cam');
   if(v!=='cam'&&camFrozen)camUnfreeze(true);
   if(v!=='cam'&&camOn){camOn=false;Native.camera(false);clearTimeout(liveT);$('camOv').innerHTML=''}
   if(v!=='scan')$('sheet').hidden=true;window.scrollTo(0,0)}
 window.goBack=()=>{
   if(!$('vCam').hidden&&camFrozen){camUnfreeze();return true}
-  if(!$('vLearn').hidden){show('tr');return true}
+  if(!$('vLearn').hidden||!$('vWrite').hidden){show('tr');return true}
   if(!$('vCam').hidden||!$('vScan').hidden){show('tr');return true}
   if(!$('vLang').hidden&&(langFromTr||anyInstalled())){show('tr');return true}
   return false};
@@ -540,7 +559,117 @@ function learnChips(){
 function learnInit(){if(lInit)return;lInit=true;learnChips();learnPick()}
 $('lNext').onclick=learnPick;
 $('lSay').onclick=()=>{if(lCur)Native.speak(lCur.say,lCur.tag)};
-$('tabTr').onclick=()=>show('tr');$('tabLearn').onclick=()=>show('learn');
+$('tabTr').onclick=()=>show('tr');$('tabLearn').onclick=()=>show('learn');$('tabWrite').onclick=()=>show('write');
+
+/* ================= Write: draw Chinese words; recognised from the picture, so stroke order doesn't matter ================= */
+let strokes=[],inkCur=null,inkT=0,inkGen=0,inkDict=null;
+const inkCv=$('inkCv'),inkCx=inkCv.getContext('2d');
+function inkSize(){
+  const r=inkCv.getBoundingClientRect(),d=window.devicePixelRatio||1;
+  if(!r.width)return;
+  if(inkCv.width!==Math.round(r.width*d)||inkCv.height!==Math.round(r.height*d)){inkCv.width=Math.round(r.width*d);inkCv.height=Math.round(r.height*d)}
+  inkDraw();
+}
+function inkDraw(){
+  const d=window.devicePixelRatio||1,W=inkCv.width,H=inkCv.height;
+  inkCx.setTransform(1,0,0,1,0,0);inkCx.clearRect(0,0,W,H);
+  inkCx.setTransform(d,0,0,d,0,0);
+  inkCx.strokeStyle=getComputedStyle(document.body).color;inkCx.lineWidth=5;inkCx.lineCap='round';inkCx.lineJoin='round';
+  for(const st of strokes){
+    inkCx.beginPath();inkCx.moveTo(st[0].x,st[0].y);
+    if(st.length===1)inkCx.lineTo(st[0].x+.1,st[0].y);
+    for(let i=1;i<st.length;i++)inkCx.lineTo(st[i].x,st[i].y);
+    inkCx.stroke();
+  }
+  $('inkHint').hidden=strokes.length>0;
+}
+const inkPt=e=>{const r=inkCv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+inkCv.addEventListener('pointerdown',e=>{
+  inkCv.setPointerCapture(e.pointerId);clearTimeout(inkT);
+  inkCur=[inkPt(e)];strokes.push(inkCur);inkDraw();e.preventDefault();
+});
+inkCv.addEventListener('pointermove',e=>{
+  if(!inkCur)return;
+  const ev=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  for(const c of (ev.length?ev:[e]))inkCur.push(inkPt(c));
+  inkDraw();e.preventDefault();
+});
+const inkUp=()=>{if(!inkCur)return;inkCur=null;inkSchedule()};
+inkCv.addEventListener('pointerup',inkUp);inkCv.addEventListener('pointercancel',inkUp);
+function inkSchedule(){clearTimeout(inkT);inkGen++;if(!strokes.length){$('inkRes').innerHTML='';return}inkT=setTimeout(inkRecognize,800)}
+$('inkClr').onclick=()=>{strokes=[];inkCur=null;clearTimeout(inkT);inkGen++;inkDraw();$('inkRes').innerHTML=''};
+$('inkUndo').onclick=()=>{strokes.pop();inkDraw();inkSchedule()};
+window.addEventListener('resize',()=>{if(!$('vWrite').hidden)inkSize()});
+
+const sbox=st=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const p of st){a=Math.min(a,p.x);b=Math.min(b,p.y);c=Math.max(c,p.x);d=Math.max(d,p.y)}return{x0:a,y0:b,x1:c,y1:d}};
+function unionBoxes(items,joined){   // items: [{box,ids}], merges any pair for which joined(a,b) is true
+  let list=items.map(i=>({box:{...i.box},ids:[...i.ids]})),ch=true;
+  while(ch){ch=false;
+    outer:for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)if(joined(list[i].box,list[j].box)){
+      const a=list[i].box,b=list[j].box;
+      list[i]={box:{x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1)},ids:list[i].ids.concat(list[j].ids)};
+      list.splice(j,1);ch=true;break outer}}
+  return list;
+}
+/* strokes -> glyphs (touching/overlapping strokes) -> words (neighbouring glyphs on one line), in reading order */
+function inkWords(){
+  const glyphs=unionBoxes(strokes.map((st,i)=>({box:sbox(st),ids:[i]})),(a,b)=>
+    a.x0-6<=b.x1&&b.x0-6<=a.x1&&a.y0-6<=b.y1&&b.y0-6<=a.y1);
+  const sz=g=>Math.max(g.box.x1-g.box.x0,g.box.y1-g.box.y0);
+  const big=Math.max(...glyphs.map(sz)),main=glyphs.map(sz).filter(v=>v>=.3*big).sort((a,b)=>a-b),S=Math.max(30,main[main.length>>1]||big);
+  const words=unionBoxes(glyphs,(a,b)=>{
+    const gap=Math.max(a.x0-b.x1,b.x0-a.x1),ov=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0),h=Math.min(a.y1-a.y0,b.y1-b.y0);
+    return gap<=.55*S&&ov>=Math.min(.3*h,.3*S);
+  });
+  words.sort((a,b)=>{const la=Math.round((a.box.y0+a.box.y1)/2/S),lb=Math.round((b.box.y0+b.box.y1)/2/S);return la-lb||a.box.x0-b.box.x0});
+  return {words,S};
+}
+/* draw one word's strokes black-on-white, scaled so a typical character is ~96px tall (what the recogniser expects) */
+function inkCrop(w,S){
+  const b=w.box,ref=Math.max(b.y1-b.y0,Math.min(S,b.x1-b.x0>b.y1-b.y0?S:b.y1-b.y0),20),k=96/ref,lw=7;
+  const padX=28,H=144,W=Math.max(60,Math.round((b.x1-b.x0)*k+2*padX));
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);x.strokeStyle='#000';x.lineWidth=lw;x.lineCap='round';x.lineJoin='round';
+  const ox=padX-b.x0*k,oy=H/2-((b.y0+b.y1)/2)*k;
+  for(const i of w.ids){const st=strokes[i];x.beginPath();x.moveTo(st[0].x*k+ox,st[0].y*k+oy);
+    if(st.length===1)x.lineTo(st[0].x*k+ox+.1,st[0].y*k+oy);
+    for(let j=1;j<st.length;j++)x.lineTo(st[j].x*k+ox,st[j].y*k+oy);x.stroke()}
+  return c.toDataURL('image/png').split(',')[1];
+}
+async function inkLoadDict(){
+  if(inkDict)return;inkDict=new Map();
+  try{await zhLoad();ZH.forEach(x=>{if(!inkDict.has(x.h))inkDict.set(x.h,x)})}catch(e){}
+}
+function inkRecognize(){
+  if(!strokes.length)return;
+  if(!st.ocr.some(p=>p.installed)){
+    $('inkRes').innerHTML='<div class="card banner"><p>Handwriting recognition uses the text recognition pack. Download it in Languages.</p><button class="btn pri sm" id="inkPack">Get pack</button></div>';
+    $('inkPack').onclick=()=>{langFromTr=true;show('lang')};return;
+  }
+  const gen=++inkGen,{words,S}=inkWords();
+  $('inkRes').innerHTML='<div class="busy" style="margin-top:14px"><span class="spin"></span>Recognising…</div>';
+  Promise.all(words.map(w=>new Promise(res=>{const id=++rid;reqs[id]=res;Native.ink(id,inkCrop(w,S))}))).then(async rs=>{
+    if(gen!==inkGen)return;
+    await inkLoadDict();if(gen!==inkGen)return;
+    const box=$('inkRes');box.innerHTML='';
+    const texts=rs.map(r=>r.error?null:(r.text||'').replace(/\s+/g,''));
+    const err=rs.find(r=>r.error);
+    if(err&&!texts.some(Boolean)){box.innerHTML=`<p class="err" style="margin-top:14px">${esc(err.error)}</p>`;return}
+    texts.forEach(t=>{if(t)box.appendChild(inkCard(t))});
+    if(!texts.some(Boolean))box.innerHTML='<p class="lead" style="margin-top:14px">Couldn’t recognise that. Try writing larger and clearer.</p>';
+  });
+}
+function inkCard(t){
+  const d=document.createElement('div');d.className='card';
+  const e=inkDict.get(t),han=HAN.test(t);
+  d.innerHTML=`<div class="ib"><div class="zh">${e?cellsP(t,e.p):cells(t)}</div><div class="it">${e?esc(e.e):(han&&anyInstalled()?'<span class="spin sm"></span>':'')}</div></div>
+    <button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button>`;
+  d.querySelector('button').onclick=()=>Native.speak(t,'zh-CN');
+  if(!e&&han){const it=d.querySelector('.it');
+    if(!anyInstalled())it.textContent='Download Chinese in Languages for a translation.';
+    else{const id=++rid;reqs[id]=r=>{it.textContent=r.error?'':r.text};Native.translate(id,'zh-en',t)}}
+  return d;
+}
 
 /* ================= Scan: tap text in a picture to translate it in place ================= */
 let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};

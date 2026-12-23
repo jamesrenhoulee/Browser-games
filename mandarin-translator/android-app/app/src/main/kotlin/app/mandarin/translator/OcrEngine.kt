@@ -10,8 +10,7 @@ class OcrEngine(private val models: OcrModels) {
     @Synchronized
     fun reset() { engine?.close(); engine = null; key = null }
 
-    @Synchronized
-    fun recognize(bmp: Bitmap): List<OcrRegion> {
+    private fun ready(): PaddleOcr {
         val (det, rec) = models.files() ?: throw IllegalStateException("Text recognition pack isn't installed")
         val k = "${det.absolutePath}:${det.length()}:${rec.length()}"
         if (engine == null || key != k) {
@@ -20,12 +19,23 @@ class OcrEngine(private val models: OcrModels) {
                 threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
             key = k
         }
+        return engine!!
+    }
+
+    private fun rgb(bmp: Bitmap): RgbImage {
         val w = bmp.width; val h = bmp.height
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         val rgb = ByteArray(w * h * 3)
         var o = 0
         for (p in px) { rgb[o++] = (p shr 16).toByte(); rgb[o++] = (p shr 8).toByte(); rgb[o++] = p.toByte() }
-        return engine!!.recognizeRegions(RgbImage(w, h, rgb))
+        return RgbImage(w, h, rgb)
     }
+
+    @Synchronized
+    fun recognize(bmp: Bitmap): List<OcrRegion> = ready().recognizeRegions(rgb(bmp))
+
+    /** Reads a pre-cropped single line (used for handwriting). Returns text and confidence. */
+    @Synchronized
+    fun recognizeLine(bmp: Bitmap): Pair<String, Float> = ready().recognizeLine(rgb(bmp))
 }

@@ -330,6 +330,21 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun capture() { runOnUiThread { takePhoto() } }
 
+        /** Handwriting: [b64] is a PNG/JPEG of one drawn word (black on white); the reply is a "result" for [reqId]. */
+        @JavascriptInterface fun ink(reqId: Int, b64: String) {
+            ocrWorker.execute {
+                val r = JSONObject().put("type", "result").put("reqId", reqId)
+                try {
+                    val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        ?: throw IllegalStateException("Could not read the drawing")
+                    val (text, conf) = ocr.recognizeLine(bmp)
+                    r.put("text", text).put("conf", conf.toDouble())
+                } catch (e: Throwable) { r.put("error", e.message ?: e.toString()) }
+                emit(r)
+            }
+        }
+
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)
 
         @JavascriptInterface fun remove(id: String) {
