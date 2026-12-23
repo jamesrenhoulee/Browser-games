@@ -177,6 +177,8 @@ textarea::placeholder{color:var(--mut)}
 .lword .zh{justify-content:center}
 .lword .c b{font-size:44px}.lword .c i{font-size:16px}
 .ltr{font-size:20px;color:var(--mut)}
+.lchips.sm button{height:32px;padding:0 12px;font-size:13px}
+.lcr{text-align:center;color:var(--mut);font-size:11px;margin:0}
 .lbot{display:flex;justify-content:center;padding:8px 0 4px}
 .lbot .btn{min-width:180px;height:52px;font-size:17px}
 /* callouts: translation boxes placed beside the selected text, joined by a line */
@@ -248,7 +250,9 @@ textarea::placeholder{color:var(--mut)}
   <div class="top"><h1>Learn</h1>
     <button class="icon acc" id="lSay" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
   <div class="lchips" id="lChips"></div>
+  <div class="lchips sm" id="lLevels"></div>
   <div class="lmid"><div class="lword" id="lWord"></div><div class="ltr" id="lTr"></div></div>
+  <p class="lcr" id="lCr">Mandarin words: HSK 3.0 list with CC-CEDICT definitions (CC BY-SA 4.0).</p>
   <div class="lbot"><button class="btn pri" id="lNext"><svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>New word</button></div>
 </section>
 
@@ -511,7 +515,6 @@ document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.s
 const LL=[['zh','中文 Mandarin','zh-CN'],['es','Español','es-ES'],['fr','Français','fr-FR'],['de','Deutsch','de-DE'],['ja','日本語','ja-JP'],['ko','한국어','ko-KR'],['it','Italiano','it-IT']];
 const LW=[
  {en:'Hello',zh:'你好',es:'Hola',fr:'Bonjour',de:'Hallo',ja:'こんにちは',ko:'안녕하세요',it:'Ciao'},
- {en:'Thank you',zh:'谢谢',es:'Gracias',fr:'Merci',de:'Danke',ja:'ありがとう',ko:'감사합니다',it:'Grazie'},
  {en:'Goodbye',zh:'再见',es:'Adiós',fr:'Au revoir',de:'Auf Wiedersehen',ja:'さようなら',ko:'안녕히 가세요',it:'Arrivederci'},
  {en:'Please',zh:'请',es:'Por favor',fr:'S’il vous plaît',de:'Bitte',ja:'お願いします',ko:'부탁합니다',it:'Per favore'},
  {en:'Sorry',zh:'对不起',es:'Lo siento',fr:'Désolé',de:'Entschuldigung',ja:'ごめんなさい',ko:'죄송합니다',it:'Mi dispiace'},
@@ -521,42 +524,48 @@ const LW=[
  {en:'Food',zh:'食物',es:'Comida',fr:'Nourriture',de:'Essen',ja:'食べ物',ko:'음식',it:'Cibo'},
  {en:'Friend',zh:'朋友',es:'Amigo',fr:'Ami',de:'Freund',ja:'友達',ko:'친구',it:'Amico'},
  {en:'Love',zh:'爱',es:'Amor',fr:'Amour',de:'Liebe',ja:'愛',ko:'사랑',it:'Amore'},
- {en:'Good morning',zh:'早上好',es:'Buenos días',fr:'Bonjour (le matin)',de:'Guten Morgen',ja:'おはよう',ko:'좋은 아침',it:'Buongiorno'},
- {en:'Good night',zh:'晚安',es:'Buenas noches',fr:'Bonne nuit',de:'Gute Nacht',ja:'おやすみ',ko:'안녕히 주무세요',it:'Buonanotte'},
- {en:'How are you?',zh:'你好吗？',es:'¿Cómo estás?',fr:'Comment ça va ?',de:'Wie geht’s?',ja:'お元気ですか？',ko:'어떻게 지내세요?',it:'Come stai?'},
- {en:'What is your name?',zh:'你叫什么名字？',es:'¿Cómo te llamas?',fr:'Comment vous appelez-vous ?',de:'Wie heißt du?',ja:'お名前は何ですか？',ko:'이름이 뭐예요?',it:'Come ti chiami?'},
- {en:'I don’t understand',zh:'我不明白',es:'No entiendo',fr:'Je ne comprends pas',de:'Ich verstehe nicht',ja:'わかりません',ko:'이해하지 못해요',it:'Non capisco'},
- {en:'Where is the bathroom?',zh:'洗手间在哪里？',es:'¿Dónde está el baño?',fr:'Où sont les toilettes ?',de:'Wo ist die Toilette?',ja:'トイレはどこですか？',ko:'화장실이 어디예요?',it:'Dov’è il bagno?'},
- {en:'How much is this?',zh:'这个多少钱？',es:'¿Cuánto cuesta esto?',fr:'Combien ça coûte ?',de:'Wie viel kostet das?',ja:'これはいくらですか？',ko:'이거 얼마예요?',it:'Quanto costa questo?'},
- {en:'I would like coffee',zh:'我想要咖啡',es:'Quisiera un café',fr:'Je voudrais un café',de:'Ich möchte einen Kaffee',ja:'コーヒーをください',ko:'커피 주세요',it:'Vorrei un caffè'},
- {en:'Delicious!',zh:'好吃！',es:'¡Delicioso!',fr:'Délicieux !',de:'Lecker!',ja:'おいしい！',ko:'맛있어요!',it:'Delizioso!'},
- {en:'Cheers!',zh:'干杯！',es:'¡Salud!',fr:'Santé !',de:'Prost!',ja:'乾杯！',ko:'건배!',it:'Salute!'},
- {en:'Help!',zh:'救命！',es:'¡Ayuda!',fr:'Au secours !',de:'Hilfe!',ja:'助けて！',ko:'도와주세요!',it:'Aiuto!'},
- {en:'Nice to meet you',zh:'很高兴认识你',es:'Mucho gusto',fr:'Enchanté',de:'Freut mich',ja:'はじめまして',ko:'만나서 반갑습니다',it:'Piacere di conoscerti'},
- {en:'I am hungry',zh:'我饿了',es:'Tengo hambre',fr:'J’ai faim',de:'Ich habe Hunger',ja:'お腹が空きました',ko:'배고파요',it:'Ho fame'},
  {en:'Book',zh:'书',es:'Libro',fr:'Livre',de:'Buch',ja:'本',ko:'책',it:'Libro'},
  {en:'Beautiful',zh:'美丽',es:'Hermoso',fr:'Beau',de:'Schön',ja:'美しい',ko:'아름다운',it:'Bello'},
- {en:'Today',zh:'今天',es:'Hoy',fr:'Aujourd’hui',de:'Heute',ja:'今日',ko:'오늘',it:'Oggi'},
- {en:'See you tomorrow',zh:'明天见',es:'Hasta mañana',fr:'À demain',de:'Bis morgen',ja:'また明日',ko:'내일 봐요',it:'A domani'},
- {en:'Where are you from?',zh:'你是哪里人？',es:'¿De dónde eres?',fr:'D’où venez-vous ?',de:'Woher kommst du?',ja:'ご出身はどちらですか？',ko:'어디에서 왔어요?',it:'Di dove sei?'},
- {en:'Do you speak English?',zh:'你会说英语吗？',es:'¿Hablas inglés?',fr:'Parlez-vous anglais ?',de:'Sprichst du Englisch?',ja:'英語を話せますか？',ko:'영어 할 줄 아세요?',it:'Parli inglese?'}
-];
-let lLang='zh',lCur=-1,lInit=false;
-try{lLang=localStorage.getItem('lLang')||'zh'}catch(e){}
+ {en:'Today',zh:'今天',es:'Hoy',fr:'Aujourd’hui',de:'Heute',ja:'今日',ko:'오늘',it:'Oggi'}
+];  // other languages: small built-in word list; Mandarin uses words-zh.txt (below)
+/* Mandarin: ~10.9k HSK 3.0 words with pinyin + English from CC-CEDICT (CC BY-SA 4.0), loaded from words-zh.txt (offline) */
+let ZH=null,lLang='zh',lLevel='all',lCur=null,lInit=false;
+try{lLang=localStorage.getItem('lLang')||'zh';lLevel=localStorage.getItem('lLevel')||'all'}catch(e){}
 if(!LL.some(l=>l[0]===lLang))lLang='zh';
-function learnPick(){
-  let k;do{k=Math.floor(Math.random()*LW.length)}while(LW.length>1&&k===lCur);lCur=k;
-  const w=LW[k],t=w[lLang];
-  $('lWord').innerHTML=lLang==='zh'?`<div class="zh">${cells(t)}</div>`:esc(t);
-  $('lTr').textContent=w.en;
+const LVLS=[['all','All'],['1','HSK 1'],['2','HSK 2'],['3','HSK 3'],['4','HSK 4'],['5','HSK 5'],['6','HSK 6'],['7','HSK 7–9']];
+if(!LVLS.some(l=>l[0]===lLevel))lLevel='all';
+async function zhLoad(){
+  if(ZH)return;
+  try{ZH=(await (await fetch('words-zh.txt')).text()).split('\n').filter(Boolean).map(l=>{const a=l.split('\t');return{h:a[0],p:a[1],e:a[2],l:a[3]}})}catch(e){ZH=[]}
+}
+/* one cell per character using CC-CEDICT's pinyin (right for polyphonic words); falls back to pinyin-pro */
+function cellsP(h,p){const ch=[...h],sy=p.split(' ');
+  return ch.length===sy.length?ch.map((c,i)=>`<span class="c"><b>${esc(c)}</b><i>${esc(sy[i])}</i></span>`).join(''):cells(h)}
+async function learnPick(){
+  const w=$('lWord'),t=$('lTr');
+  if(lLang==='zh'){
+    await zhLoad();
+    const pool=ZH.filter(x=>lLevel==='all'||x.l===lLevel);
+    if(!pool.length){w.textContent='Word list unavailable';t.textContent='';lCur=null;return}
+    let x;do{x=pool[Math.floor(Math.random()*pool.length)]}while(pool.length>1&&lCur&&x.h===lCur.say);
+    lCur={say:x.h,tag:'zh-CN'};
+    w.innerHTML=`<div class="zh">${cellsP(x.h,x.p)}</div>`;t.textContent=x.e;
+  }else{
+    let k;do{k=Math.floor(Math.random()*LW.length)}while(LW.length>1&&lCur&&LW[k][lLang]===lCur.say);
+    lCur={say:LW[k][lLang],tag:LL.find(l=>l[0]===lLang)[2]};
+    w.textContent=LW[k][lLang];t.textContent=LW[k].en;
+  }
 }
 function learnChips(){
   $('lChips').innerHTML=LL.map(l=>`<button data-l="${l[0]}" class="${l[0]===lLang?'on':''}">${l[1]}</button>`).join('');
   $('lChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{lLang=b.dataset.l;try{localStorage.setItem('lLang',lLang)}catch(e){}learnChips();learnPick()});
+  const lv=$('lLevels');lv.hidden=lLang!=='zh';$('lCr').hidden=lLang!=='zh';
+  lv.innerHTML=LVLS.map(l=>`<button data-v="${l[0]}" class="${l[0]===lLevel?'on':''}">${l[1]}</button>`).join('');
+  lv.querySelectorAll('button').forEach(b=>b.onclick=()=>{lLevel=b.dataset.v;try{localStorage.setItem('lLevel',lLevel)}catch(e){}learnChips();learnPick()});
 }
 function learnInit(){if(lInit)return;lInit=true;learnChips();learnPick()}
 $('lNext').onclick=learnPick;
-$('lSay').onclick=()=>{const t=LW[lCur]&&LW[lCur][lLang];if(t)Native.speak(t,LL.find(l=>l[0]===lLang)[2])};
+$('lSay').onclick=()=>{if(lCur)Native.speak(lCur.say,lCur.tag)};
 $('tabTr').onclick=()=>show('tr');$('tabLearn').onclick=()=>show('learn');
 
 /* ================= Scan: tap text in a picture to translate it in place ================= */
