@@ -191,6 +191,8 @@ textarea::placeholder{color:var(--mut)}
 .cl.pym .pyl{font-size:1.1em;font-weight:600;margin:0}
 .co .pyl{font-size:.75em;color:var(--acc);font-weight:500;line-height:1.2;margin-bottom:2px}
 .co .zh{gap:2px 1px}.co .c b{font-size:1.25em}.co .c i{font-size:.66em}
+.lw{position:absolute;inset:0}
+.fadein{animation:fi .2s ease-out}@keyframes fi{from{opacity:0}to{opacity:1}}
 .rg.wk{animation:wk .8s ease-in-out infinite alternate}
 @keyframes wk{from{background:rgba(250,204,21,.15)}to{background:rgba(250,204,21,.5)}}
 /* write tab */
@@ -727,27 +729,98 @@ function liveTranslate(){
     drawLive();liveTranslate()};
   Native.translate(id,'auto',t);
 }
+/* Live view: boxes and callouts persist between frames and ease toward their new positions instead of jumping. */
+const LU={layer:null,box:null,svg:null,co:null,items:[],raf:0,last:0};
+const LNS='http://www.w3.org/2000/svg';
+function liveClear(){if(LU.layer)LU.layer.remove();LU.layer=null;LU.items=[];cancelAnimationFrame(LU.raf);LU.raf=0}
+function liveLayer(ov){
+  if(LU.layer&&ov.contains(LU.layer))return;
+  LU.items=[];
+  const l=document.createElement('div');l.className='cl';
+  const mk=()=>{const d=document.createElement('div');d.className='lw';return d};
+  LU.box=mk();LU.co=mk();LU.svg=document.createElementNS(LNS,'svg');
+  l.append(LU.box,LU.svg,LU.co);ov.appendChild(l);LU.layer=l;
+}
+function liveDrop(it){[it.boxEl,it.coEl,it.line].forEach(e=>e&&e.remove())}
 function drawLive(){
-  const ov=$('camOv');ov.innerHTML='';
-  if(!liveDims||!live)return;
+  const ov=$('camOv');
+  if(!liveDims||!live){liveClear();return}
   const W=ov.clientWidth,H=ov.clientHeight,s=Math.max(W/liveDims.w,H/liveDims.h);
-  const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3,vis=[];
-  liveRegs.forEach(r=>{
+  const ox=(W-liveDims.w*s)/2,oy=(H-liveDims.h*s)/2,pd=3,m={s,ox,oy},B={x0:4,y0:64,x1:W-4,y1:H-130};
+  const regs=liveRegs.filter(r=>{
     const cx=(r.deg?r.cx:r.x+r.w/2)*s+ox,cy=(r.deg?r.cy:r.y+r.h/2)*s+oy;
-    if(cx<-50||cy<-50||cx>W+50||cy>H+50)return;
-    const d=document.createElement('div');d.className='rg';
-    d.style.cssText=boxCss(r,s,ox,oy,pd);
-    if(pyMode&&!HAN.test(r.text))return;
-    ov.appendChild(d);vis.push(r);
+    return !(cx<-50||cy<-50||cx>W+50||cy>H+50)&&(!pyMode||HAN.test(r.text));
   });
-  if(vis.length){   // translations (or pinyin) go in offset boxes beside the text, joined by a line
-    const m={s,ox,oy},items=[];
-    vis.forEach((r,k)=>{
-      if(pyMode)items.push({k,sel:false,html:pyHtml(r.text)});
-      else{const c=liveCache.get(r.text);if(c&&!c.skip)items.push({k,sel:false,html:calloutHtml({text:r.text,cache:c})})}
-    });
-    if(items.length)layoutCallouts(ov,vis.map(r=>regRect(r,m)),items,{x0:4,y0:64,x1:W-4,y1:H-130});
+  if(!regs.length){liveClear();return}
+  liveLayer(ov);LU.layer.classList.toggle('pym',pyMode);
+  // match each region to the same text seen last frame (nearest, within 120px) so its elements are reused
+  const old=LU.items,used=new Set(),next=[];
+  regs.forEach(r=>{
+    const R=regRect(r,m);let best=-1,bd=120;
+    old.forEach((it,i)=>{if(used.has(i)||it.text!==r.text)return;
+      const d=Math.hypot(it.R.x+it.R.w/2-(R.x+R.w/2),it.R.y+it.R.h/2-(R.y+R.h/2));if(d<bd){bd=d;best=i}});
+    const rot=!!r.deg,w=(rot?r.rw:r.w)*s+2*pd,h=(rot?r.rh:r.h)*s+2*pd;
+    const cx=(rot?r.cx:r.x+r.w/2)*s+ox,cy=(rot?r.cy:r.y+r.h/2)*s+oy;
+    const tgt={l:cx-w/2,t:cy-h/2,w,h,bx:R.x,by:R.y,bw:R.w,bh:R.h};
+    let it;
+    if(best>=0){used.add(best);it=old[best]}
+    else{it={text:r.text,cur:{...tgt},boxEl:document.createElement('div'),coEl:null,line:null,html:null,rel:null};
+      it.boxEl.className='rg fadein';LU.box.appendChild(it.boxEl)}
+    it.R=R;it.tgt=tgt;it.boxEl.style.transform=r.deg?`rotate(${r.deg}deg)`:'';
+    next.push(it);
+  });
+  old.forEach((it,i)=>{if(!used.has(i))liveDrop(it)});
+  LU.items=next;
+  // callouts: content, size, then a free spot (sticky to the previous one when still valid)
+  const obst=next.map(it=>({x:it.R.x-3,y:it.R.y-3,w:it.R.w+6,h:it.R.h+6}));
+  const maxW=Math.min(240,(B.x1-B.x0)*.5),fs=clampN((B.x1-B.x0)/26,11,15);
+  next.forEach(it=>{
+    let html=null;
+    if(pyMode)html=pyHtml(it.text);
+    else{const c=liveCache.get(it.text);if(c&&!c.skip)html=calloutHtml({text:it.text,cache:c})}
+    if(html===null){
+      if(it.coEl){it.coEl.remove();it.line&&it.line.remove();it.coEl=it.line=null;it.rel=null}
+      return;
+    }
+    if(!it.coEl){
+      it.coEl=document.createElement('div');it.coEl.className='co fadein';LU.co.appendChild(it.coEl);
+      it.line=document.createElementNS(LNS,'g');it.line.innerHTML='<line/><circle r="3"/>';LU.svg.appendChild(it.line);
+    }
+    it.coEl.style.maxWidth=maxW+'px';it.coEl.style.fontSize=fs+'px';
+    if(it.html!==html){it.coEl.innerHTML=html;it.html=html}
+    const w=it.coEl.offsetWidth,h=it.coEl.offsetHeight;
+    const spot=findSpot(it.R,w,h,obst,B,it.rel?{x:it.R.x+it.rel.dx,y:it.R.y+it.rel.dy}:null);
+    it.rel={dx:spot.x-it.R.x,dy:spot.y-it.R.y};
+    it.ctgt={x:spot.x,y:spot.y,w,h};
+    if(!it.ccur)it.ccur={...it.ctgt};
+    obst.push({x:spot.x-2,y:spot.y-2,w:w+4,h:h+4});
+  });
+  liveApply(1-Math.exp(-16/70));
+}
+/* move the current geometry a fraction k toward the target; returns true while anything is still moving */
+function easeTo(c,t,k){let mv=false;for(const key in t){const d=t[key]-c[key];if(Math.abs(d)>.4){c[key]+=d*k;mv=true}else c[key]=t[key]}return mv}
+function liveApply(k){
+  let moving=false;
+  for(const it of LU.items){
+    if(k>0)moving=easeTo(it.cur,it.tgt,k)||moving;
+    const c=it.cur,st=it.boxEl.style;st.left=c.l+'px';st.top=c.t+'px';st.width=c.w+'px';st.height=c.h+'px';
+    if(it.coEl){
+      if(k>0)moving=easeTo(it.ccur,it.ctgt,k)||moving;
+      const o=it.ccur;it.coEl.style.left=o.x+'px';it.coEl.style.top=o.y+'px';
+      const cx=o.x+o.w/2,cy=o.y+o.h/2,p1={x:clampN(cx,c.bx,c.bx+c.bw),y:clampN(cy,c.by,c.by+c.bh)},
+        p2={x:clampN(p1.x,o.x,o.x+o.w),y:clampN(p1.y,o.y,o.y+o.h)};
+      const ln=it.line.firstChild,dot=it.line.lastChild,far=Math.hypot(p1.x-p2.x,p1.y-p2.y)>3;
+      it.line.style.display=far?'':'none';
+      ln.setAttribute('x1',p1.x);ln.setAttribute('y1',p1.y);ln.setAttribute('x2',p2.x);ln.setAttribute('y2',p2.y);
+      dot.setAttribute('cx',p1.x);dot.setAttribute('cy',p1.y);
+    }
   }
+  if(moving&&!LU.raf)LU.raf=requestAnimationFrame(liveTick);
+}
+function liveTick(now){
+  LU.raf=0;const dt=LU.last?Math.min(100,now-LU.last):16;LU.last=now;
+  liveApply(1-Math.exp(-dt/70));
+  if(!LU.raf)LU.last=0;
 }
 /* CSS for a region box (px), tilted text gets a rotated box. pad is in screen px. */
 function boxCss(r,s,ox,oy,pad){
@@ -780,7 +853,7 @@ let camWait=false;   // a captured photo is waiting for its text boxes
 function camFreeze(m,preview){
   const keep=camFrozen&&scan.url===m.url;   // same picture already on screen (preview): keep the user's zoom/pan
   camFrozen=true;if(!keep)cv=null;++frozenTok;
-  clearTimeout(liveT);Native.live(false);
+  clearTimeout(liveT);Native.live(false);liveClear();
   $('vCam').classList.add('frozen');if(!keep)$('camImg').src=m.url;
   $('shutter').hidden=true;$('retake').hidden=false;
   scan={url:m.url,w:m.w,h:m.h,sel:-1,zoom:1,regions:(m.regions||[]).map(r=>({...r,cache:null,show:false,busy:false}))};
@@ -859,7 +932,11 @@ function regRect(r,m){
 }
 const ovl=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
 const clampN=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-function findSpot(box,w,h,obst,B){
+function findSpot(box,w,h,obst,B,pref){
+  if(pref){   // sticky: keep the previous spot (relative to its text) while it is still free and in bounds
+    const x=clampN(pref.x,B.x0,Math.max(B.x0,B.x1-w)),y=clampN(pref.y,B.y0,Math.max(B.y0,B.y1-h)),R={x,y,w,h};
+    if(Math.abs(x-pref.x)<1&&Math.abs(y-pref.y)<1&&obst.every(ob=>ovl(R,ob)===0))return {x,y,sc:0,o:0};
+  }
   let best=null;
   const bcx=box.x+box.w/2,bcy=box.y+box.h/2;
   for(const d of [8,22,44,80,130]){
