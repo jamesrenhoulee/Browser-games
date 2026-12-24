@@ -7,7 +7,7 @@ TAG=ocr-models-ja
 export GH_REPO="${GH_REPO:-${GITHUB_REPOSITORY:-jamesrenhoulee/Browser-games}}"
 if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists; skipping"; exit 0; fi
 W=$(mktemp -d); cd "$W"
-python3 -m pip install --quiet paddle2onnx onnx onnxruntime numpy
+python3 -m pip install --quiet "numpy<2" "protobuf<4" paddlepaddle==2.6.2 paddle2onnx==1.3.1 onnx==1.16.2 onnxruntime
 curl -fsSL -o rec.tar https://paddleocr.bj.bcebos.com/PP-OCRv3/multilingual/japan_PP-OCRv3_rec_infer.tar
 tar xf rec.tar
 curl -fsSL -o japan_dict.txt https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/release/2.6/ppocr/utils/dict/japan_dict.txt
