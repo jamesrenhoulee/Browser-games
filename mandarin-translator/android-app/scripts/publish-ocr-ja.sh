@@ -13,7 +13,7 @@ tar xf rec.tar
 curl -fsSL -o japan_dict.txt https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/release/2.6/ppocr/utils/dict/japan_dict.txt
 ls japan_PP-OCRv3_rec_infer
 paddle2onnx --model_dir japan_PP-OCRv3_rec_infer --model_filename inference.pdmodel --params_filename inference.pdiparams \
-  --save_file japan_raw.onnx --opset_version 11 --input_shape_dict "{'x':[-1,3,48,-1]}" --enable_onnx_checker True
+  --save_file japan_raw.onnx --opset_version 11 --enable_onnx_checker True
 python3 -I - <<'PY'
 import onnx, onnxruntime as ort, numpy as np
 chars = open('japan_dict.txt', encoding='utf-8').read().split('\n')
