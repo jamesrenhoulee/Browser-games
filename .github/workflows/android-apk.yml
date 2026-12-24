@@ -34,6 +34,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/publish-ocr-models.sh
 
+      - name: Publish study data (word lists, Japanese readings)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-study-data.sh
+
+      - name: Publish Japanese OCR model (once)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-ocr-ja.sh
+
       - name: Verify OCR model URLs
         run: |
           for f in det rec; do

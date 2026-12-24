@@ -27,9 +27,11 @@ class Translator {
     }
     private val splitter = Regex("(?<=[.!?。！？;；\\n])\\s*")
     private val han = Regex("[\\u3400-\\u4dbf\\u4e00-\\u9fff]")
+    private val kana = Regex("[\\u3040-\\u30ff]")
 
     private fun name(code: String): String = when (code) {
         "zh" -> "Chinese (中文)"
+        "ja" -> "Japanese (日本語)"
         else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
     }
 
@@ -43,7 +45,7 @@ class Translator {
     /** One entry per language ML Kit can translate: English and Chinese first, then A–Z. */
     fun languagesJson(): JSONArray {
         val all = TranslateLanguage.getAllLanguages()
-        val sorted = all.sortedWith(compareBy({ if (it == "en") 0 else if (it == "zh") 1 else 2 }, { name(it) }))
+        val sorted = all.sortedWith(compareBy({ if (it == "en") 0 else if (it == "zh") 1 else if (it == "ja") 2 else 3 }, { name(it) }))
         val arr = JSONArray()
         for (c in sorted) arr.put(JSONObject().put("id", c).put("label", name(c)).put("installed", c in downloaded).put("lang", true))
         return arr
@@ -65,8 +67,11 @@ class Translator {
         Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(tgt).build())
     }
 
-    /** [direction] is "auto" or "<src>-<tgt>" in ML Kit language codes. */
-    fun translate(direction: String, text: String, cb: (text: String?, direction: String?, error: String?) -> Unit) {
+    /**
+     * [direction] is "auto" or "<src>-<tgt>" in ML Kit language codes. For "auto", [pref] is the study language ("zh" or "ja"):
+     * English goes to it, it goes to English, and Chinese/Japanese that isn't the study language goes to English.
+     */
+    fun translate(direction: String, text: String, pref: String, cb: (text: String?, direction: String?, error: String?) -> Unit) {
         if (text.isBlank()) { cb("", direction, null); return }
         if (direction != "auto") {
             val (s, t) = direction.split("-", limit = 2)
@@ -74,9 +79,17 @@ class Translator {
         }
         langId.identifyLanguage(text.take(400)).addOnCompleteListener { task: Task<String> ->
             var src = TranslateLanguage.fromLanguageTag(((if (task.isSuccessful) task.result else "und") ?: "und").substringBefore('-'))
-            if (src == null) src = if (han.containsMatchIn(text)) "zh" else "en"
+            val hasKana = kana.containsMatchIn(text)
+            if (src == null) src = when { hasKana -> "ja"; han.containsMatchIn(text) -> if (pref == "ja") "ja" else "zh"; else -> "en" }
+            // kanji-only text is ambiguous between Chinese and Japanese: follow the study language when both are downloaded
+            if (!hasKana && (src == "zh" || src == "ja") && src != pref && pref in downloaded) src = pref
             if (src !in downloaded) { cb(null, null, "Download ${name(src)} in Languages first."); return@addOnCompleteListener }
-            val wanted = if (src == "zh") "en" else "zh"
+            val wanted = when {
+                src == pref -> "en"
+                src == "en" -> pref
+                src == "zh" || src == "ja" -> "en"
+                else -> pref
+            }
             val tgt = when {
                 wanted in downloaded -> wanted
                 else -> downloaded.firstOrNull { it != src } ?: wanted

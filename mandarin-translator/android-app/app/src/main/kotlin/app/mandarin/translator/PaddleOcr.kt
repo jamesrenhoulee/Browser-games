@@ -273,20 +273,23 @@ class PaddleOcr(
     class CharCands(val chars: List<String>, val probs: List<Float>)
 
     /** Like [recognizeLine] but also returns the top [k] candidate characters for every recognised character. */
-    fun recognizeLineCandidates(img: RgbImage, k: Int = 3): List<CharCands> {
+    fun recognizeLineCandidates(img: RgbImage, k: Int = 3, kana: Boolean = false): List<CharCands> {
         val box = Box(img.width / 2f, img.height / 2f, 1f, 0f, img.width.toFloat(), img.height.toFloat())
-        return recognizeDetailed(img, box, k)
+        return recognizeDetailed(img, box, k, kana)
     }
 
     /** Dictionary entries that are single Chinese characters (BMP CJK ideographs). */
     private val han: IntArray by lazy { chars.indices.filter { it > 0 && chars[it].length == 1 && chars[it][0] in '\u3400'..'\u9fff' }.toIntArray() }
+    /** Chinese characters plus hiragana, katakana and the long-vowel mark, for Japanese handwriting. */
+    private val hanKana: IntArray by lazy {
+        chars.indices.filter { it > 0 && chars[it].length == 1 && chars[it][0].let { c -> c in '\u3400'..'\u9fff' || c in '\u3041'..'\u30ff' } }.toIntArray() }
 
     /**
      * Handwriting decode: only Chinese characters may win (a bare stroke is 一, not "1"), and if nothing beats the CTC blank
      * anywhere (sparse or tiny drawings) we still return the single most Chinese-looking slice as a low-confidence guess
      * instead of nothing. Each character carries its top-[k] alternatives.
      */
-    private fun recognizeDetailed(img: RgbImage, box: Box, k: Int): List<CharCands> {
+    private fun recognizeDetailed(img: RgbImage, box: Box, k: Int, kana: Boolean): List<CharCands> {
         val h = REC_H
         val w = max(8, (h * box.len / box.th).toInt())
         val input = FloatArray(3 * h * w)
@@ -296,7 +299,7 @@ class PaddleOcr(
             steps = shape[1].toInt(); classes = shape[2].toInt()
             logits = FloatArray(steps * classes); buf.get(logits)
         }
-        val hanIdx = han.filter { it < classes }
+        val hanIdx = (if (kana) hanKana else han).filter { it < classes }
         val bestHan = IntArray(steps); val bestP = FloatArray(steps)
         for (s in 0 until steps) {
             var b = hanIdx[0]; var bv = -Float.MAX_VALUE; val o = s * classes

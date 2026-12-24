@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var models: OcrModels
     private lateinit var translator: Translator
+    @Volatile private var studyLang = "zh"
     private val downloader = Executors.newCachedThreadPool()      // downloads
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -210,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/captures/", WebViewAssetLoader.InternalStoragePathHandler(this, capturesDir()))
+            .addPathHandler("/data/", WebViewAssetLoader.InternalStoragePathHandler(this, File(filesDir, "data").apply { mkdirs() }))
             .build()
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -265,8 +267,13 @@ class MainActivity : AppCompatActivity() {
     inner class Bridge {
         @JavascriptInterface fun status(): String = models.status().put("packs", translator.languagesJson()).toString()
 
+        /** Active study language ("zh" or "ja"): picks the text-recognition model and the auto-translate target. */
+        @JavascriptInterface fun setLang(lang: String) {
+            if (lang == "zh" || lang == "ja") { studyLang = lang; ocr.lang = lang }
+        }
+
         @JavascriptInterface fun download(id: String) {
-            if (!id.startsWith("ocr_")) {
+            if (!id.startsWith("ocr_") && !id.startsWith("data_")) {
                 emit(JSONObject().put("type", "progress").put("id", id).put("stage", "Downloading").put("done", 0).put("total", 0))
                 runOnUiThread {
                     translator.download(id,
@@ -354,7 +361,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun cancel(id: String) = models.cancel(id)
 
         @JavascriptInterface fun remove(id: String) {
-            if (id.startsWith("ocr_")) {
+            if (id.startsWith("ocr_") || id.startsWith("data_")) {
                 ocr.reset(); models.remove(id)
                 emit(JSONObject().put("type", "removed").put("id", id))
             } else runOnUiThread {
@@ -364,7 +371,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface fun translate(reqId: Int, direction: String, text: String) {
             runOnUiThread {
-                translator.translate(direction, text) { out, dir, err ->
+                translator.translate(direction, text, studyLang) { out, dir, err ->
                     val r = JSONObject().put("type", "result").put("reqId", reqId)
                     if (err != null) r.put("error", err) else r.put("text", out).put("direction", dir)
                     emit(r)

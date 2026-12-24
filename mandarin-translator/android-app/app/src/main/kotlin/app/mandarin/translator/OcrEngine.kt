@@ -6,12 +6,16 @@ import android.graphics.Bitmap
 class OcrEngine(private val models: OcrModels) {
     private var engine: PaddleOcr? = null
     private var key: String? = null
+    /** Study language whose recognition pack is used: "zh" (Chinese + English) or "ja" (Japanese + English). */
+    @Volatile var lang: String = "zh"
 
     @Synchronized
     fun reset() { engine?.close(); engine = null; key = null }
 
     private fun ready(): PaddleOcr {
-        val (det, rec) = models.files() ?: throw IllegalStateException("Text recognition pack isn't installed")
+        val l = lang
+        val (det, rec) = models.files(l) ?: throw IllegalStateException(
+            "Download the ${if (l == "ja") "Japanese" else "Chinese"} text recognition pack in Languages first")
         val k = "${det.absolutePath}:${det.length()}:${rec.length()}"
         if (engine == null || key != k) {
             reset()
@@ -37,7 +41,7 @@ class OcrEngine(private val models: OcrModels) {
 
     /** Same, with the top candidates (and probabilities) for every recognised character. */
     @Synchronized
-    fun recognizeLineCandidates(bmp: Bitmap): List<PaddleOcr.CharCands> = ready().recognizeLineCandidates(rgb(bmp))
+    fun recognizeLineCandidates(bmp: Bitmap): List<PaddleOcr.CharCands> = ready().recognizeLineCandidates(rgb(bmp), kana = lang == "ja")
 
     /** Reads a pre-cropped single line (used for handwriting). Returns text and confidence. */
     @Synchronized

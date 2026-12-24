@@ -218,6 +218,16 @@ textarea::placeholder{color:var(--mut)}
 .ip-m{margin-top:10px}.ip-m .lbl{font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
 .inkres .it{color:var(--mut);margin-top:6px;font-size:16px}
 .inkres .im{margin-top:12px}
+/* language selectors, Japanese ruby */
+.langsel{height:38px;border-radius:19px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:14px;font-weight:600;padding:0 10px;max-width:130px}
+.livesel{background:rgba(0,0,0,.4);color:#fff;border-color:transparent;height:40px;padding:0 12px}
+.ja{white-space:pre-wrap;line-height:2.1;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.ja ruby{ruby-position:over}.ja rt{font-size:.5em;color:var(--acc);font-weight:500}
+.lword .ja{font-size:44px;line-height:1.9}
+.sheet .ja,.hi .ja{line-height:2}
+.co .ja{line-height:1.9}
+.ip-r{margin-top:10px}.ip-r .lbl,.ip-m .lbl{font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+#lNeed{margin:0 0 8px}
 [hidden]{display:none!important}
 #sheet.sheet{z-index:30}
 </style></head><body><div class="app">
@@ -226,6 +236,7 @@ textarea::placeholder{color:var(--mut)}
 <section id="vTr">
   <div class="top">
     <h1>Translator</h1>
+    <select class="langsel" id="trLang" aria-label="Study language"></select>
     <button class="btn sm" id="toLang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>Languages</button>
   </div>
 
@@ -250,7 +261,7 @@ textarea::placeholder{color:var(--mut)}
 
 
   <div class="card" id="src" hidden>
-    <div class="card-h"><span class="lbl">Original · pinyin</span>
+    <div class="card-h"><span class="lbl" id="srcLbl">Original · pinyin</span>
       <button class="icon acc" data-say="src" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
     <div class="card-b"><div class="zh" id="srcb"></div></div>
   </div>
@@ -274,9 +285,11 @@ textarea::placeholder{color:var(--mut)}
 <section id="vLearn" hidden>
   <div class="top"><h1>Learn</h1>
     <button class="icon acc" id="lSay" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div>
+  <div class="lchips" id="lLang"></div>
   <div class="lchips sm" id="lLevels"></div>
-  <div class="lmid"><div class="lword" id="lWord"></div><div class="ltr" id="lTr"></div></div>
-  <p class="lcr">Mandarin words: HSK 3.0 list with CC-CEDICT definitions (CC BY-SA 4.0).</p>
+  <div class="lmid"><div class="card banner" id="lNeed" hidden><p id="lNeedTxt"></p><button class="btn pri sm" id="lNeedBtn">Download</button></div>
+    <div class="lword" id="lWord"></div><div class="ltr" id="lTr"></div></div>
+  <p class="lcr" id="lCr"></p>
   <div class="lbot"><button class="btn pri" id="lNext"><svg viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>New word</button></div>
 </section>
 
@@ -285,7 +298,8 @@ textarea::placeholder{color:var(--mut)}
   <div class="top"><h1>Write</h1>
     <button class="icon" id="inkUndo" aria-label="Undo stroke"><svg viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 00-15-6.7L3 13"/></svg></button>
     <button class="icon" id="inkClr" aria-label="Clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></div>
-  <div id="inkWrap"><canvas id="inkCv"></canvas><div id="inkHint">Draw one or more Chinese words here.<br>Stroke order doesn’t matter.</div></div>
+  <div class="lchips" id="wLang"></div>
+  <div id="inkWrap"><canvas id="inkCv"></canvas><div id="inkHint"></div></div>
   <div class="inkres" id="inkRes"></div>
 </section>
 
@@ -299,8 +313,11 @@ textarea::placeholder{color:var(--mut)}
   <h2 class="sec">Languages</h2>
   <div id="packs"></div>
   <h2 class="sec">Text recognition</h2>
-  <p class="lead sm">Lets Scan read Chinese and English text in photos.</p>
+  <p class="lead sm">Lets Scan, the camera and Write read text. One pack per language (each also reads English).</p>
   <div id="ocrPacks"></div>
+  <h2 class="sec">Study data</h2>
+  <p class="lead sm">Word lists for Learn and Write, plus the Japanese reading (furigana) dictionary.</p>
+  <div id="dataPacks"></div>
 
 </section>
 
@@ -309,6 +326,7 @@ textarea::placeholder{color:var(--mut)}
   <div class="top">
     <button class="icon" id="scBack" aria-label="Back" style="margin-left:-8px"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <h1>Scan</h1>
+    <select class="langsel" id="scLang" aria-label="Text language"></select>
     <button class="icon acc" id="scCam" aria-label="Take photo"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     <button class="icon" id="scGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
   </div>
@@ -331,6 +349,7 @@ textarea::placeholder{color:var(--mut)}
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
     <span class="livebtn" id="zoomLbl" hidden></span>
+    <select class="langsel livesel" id="camLang" aria-label="Text language"></select>
     <button class="btn livebtn" id="pyBtn">拼音 only</button>
   </div>
   <div class="cam-hint" id="camHint" style="display:none"></div>
@@ -365,7 +384,7 @@ textarea::placeholder{color:var(--mut)}
 <script>
 const $=id=>document.getElementById(id);
 const HAN=/[\u3400-\u4dbf\u4e00-\u9fff]/, HANRUN=/([\u3400-\u4dbf\u4e00-\u9fff]+)/;
-let st={packs:[],ocr:[]},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
+let st={packs:[],ocr:[],data:[]},last={},reqs={},rid=0,busy={},dirSel='auto',langFromTr=false;
 const installed=id=>(st.packs.find(p=>p.id===id)||{}).installed;
 const anyInstalled=()=>st.packs.some(p=>p.installed);
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -373,6 +392,86 @@ const mb=n=>Math.round(n/1048576)+' MB';
 const ICON={check:'<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>',
   dl:'<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   del:'<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>'};
+
+/* ================= Study language (Chinese / Japanese): drives Learn, Write, OCR model, auto-translate, reading aid ================= */
+const SL={
+  zh:{short:'中文',label:'中文 Mandarin',tts:'zh-CN',py:'拼音 only',name:'Chinese',read:'pinyin',
+    levels:[['all','All'],['1','HSK 1'],['2','HSK 2'],['3','HSK 3'],['4','HSK 4'],['5','HSK 5'],['6','HSK 6'],['7','HSK 7–9']],
+    credit:'Words: HSK 3.0 list with CC-CEDICT definitions (CC BY-SA 4.0).'},
+  ja:{short:'日本語',label:'日本語 Japanese',tts:'ja-JP',py:'ふりがな only',name:'Japanese',read:'furigana',
+    levels:[['all','All'],['N5-N4','N5–N4'],['N3','N3'],['N2','N2'],['N1','N1']],
+    credit:'Words: JLPT list with JMdict glosses (EDRDG, CC BY-SA 4.0). Furigana: kuromoji (Apache-2.0).'}};
+let studyLang='zh';try{studyLang=localStorage.getItem('sl')||'zh'}catch(e){}
+if(!SL[studyLang])studyLang='zh';
+const ocrReady=l=>(st.ocr||[]).some(p=>p.sl===l&&p.installed);
+const dataReady=l=>(st.data||[]).some(p=>p.sl===l&&p.installed);
+const KANA=/[\u3040-\u30ff]/;
+const textLang=t=>KANA.test(t)?'ja':HAN.test(t)?studyLang:'en';   // best guess when the translator didn't say
+/* Japanese readings: kuromoji.js (library bundled) with its dictionary downloaded as study data */
+let jaTok=null,jaLoading=false;
+function jaInit(){
+  if(jaTok||jaLoading||!dataReady('ja'))return;
+  jaLoading=true;
+  const go=()=>kuromoji.builder({dicPath:'/data/ja/dict/'}).build((err,t)=>{jaLoading=false;if(err){console.log('kuromoji',err);return}jaTok=t;rerender()});
+  if(window.kuromoji)go();else{const sc=document.createElement('script');sc.src='kuromoji.js';sc.onload=go;sc.onerror=()=>{jaLoading=false};document.head.appendChild(sc)}
+}
+const kata2hira=t=>t.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const hasReading=t=>t.reading&&t.reading!=='*';
+function rubyJa(text){   // furigana over the kanji of each word
+  if(!jaTok)return esc(text);
+  return jaTok.tokenize(text).map(t=>{const sf=t.surface_form;
+    if(!HAN.test(sf)||!hasReading(t))return esc(sf);
+    const r=kata2hira(t.reading);return r===sf?esc(sf):`<ruby>${esc(sf)}<rt>${esc(r)}</rt></ruby>`}).join('');
+}
+function readJa(text){   // the same, as one plain hiragana line
+  if(!jaTok||!HAN.test(text))return '';
+  return jaTok.tokenize(text).map(t=>{const sf=t.surface_form;return HAN.test(sf)&&hasReading(t)?kata2hira(t.reading):sf}).join('');
+}
+function readInfo(text,lang){lang=lang||textLang(text);
+  return lang==='zh'?(HAN.test(text)?pinyinPro.pinyin(text):''):lang==='ja'?readJa(text):''}
+/* text with its reading aid for language [lang]: pinyin cells (zh), furigana (ja), plain otherwise */
+function richHtml(text,lang){
+  return lang==='zh'?`<div class="zh">${cells(text)}</div>`:lang==='ja'?`<div class="ja">${rubyJa(text)}</div>`:esc(text);
+}
+const rubyWord=(h,r)=>HAN.test(h)&&r&&r!==h?`<ruby>${esc(h)}<rt>${esc(r)}</rt></ruby>`:esc(h);
+/* word lists come from the downloaded study data: /data/<lang>/words.txt  (word, reading, English, level) */
+const WORDS={};
+async function loadWords(l){
+  if(WORDS[l])return WORDS[l];
+  if(!dataReady(l))return null;
+  try{WORDS[l]=(await (await fetch('/data/'+l+'/words.txt')).text()).split('\n').filter(Boolean).map(x=>{const a=x.split('\t');return{h:a[0],r:a[1],e:a[2],l:a[3]}})}catch(e){return null}
+  return WORDS[l];
+}
+function startPack(id){busy[id]={text:'Starting…',pct:null};Native.download(id);langFromTr=true;show('lang');renderLang()}
+function setStudy(l){
+  if(!SL[l]||l===studyLang)return;
+  studyLang=l;try{localStorage.setItem('sl',l)}catch(e){}
+  if(Native.setLang)Native.setLang(l);
+  clearInk();inkDict=null;lCur=null;
+  updateLangUI();jaInit();learnPick();renderTr();
+  if((!$('vScan').hidden||!$('vCam').hidden)&&!ocrReady(l))toast('Download the '+SL[l].name+' text recognition pack in Languages.');
+}
+function langChips(el){
+  el.innerHTML=Object.keys(SL).map(k=>`<button data-l="${k}" class="${k===studyLang?'on':''}">${SL[k].label}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>setStudy(b.dataset.l));
+}
+function updateLangUI(){
+  ['trLang','scLang','camLang'].forEach(id=>{const e=$(id);
+    e.innerHTML=Object.keys(SL).map(k=>`<option value="${k}">${SL[k].short}</option>`).join('');e.value=studyLang;e.onchange=()=>setStudy(e.value)});
+  langChips($('lLang'));langChips($('wLang'));
+  $('pyBtn').textContent=SL[studyLang].py;$('scPy').textContent=SL[studyLang].py;
+  $('srcLbl').textContent='Original · '+(srcLangHint()==='ja'?'furigana':srcLangHint()==='zh'?'pinyin':'reading');
+  $('lCr').textContent=SL[studyLang].credit;
+  $('inkHint').innerHTML='Draw one or more '+SL[studyLang].name+' words here.<br>Stroke order doesn’t matter.';
+  const lv=$('lLevels'),cur=lLevel[studyLang]||'all';
+  lv.innerHTML=SL[studyLang].levels.map(x=>`<button data-v="${x[0]}" class="${x[0]===cur?'on':''}">${x[1]}</button>`).join('');
+  lv.querySelectorAll('button').forEach(b=>b.onclick=()=>{lLevel[studyLang]=b.dataset.v;try{localStorage.setItem('lLevels',JSON.stringify(lLevel))}catch(e){}updateLangUI();learnPick()});
+}
+const srcLangHint=()=>last.direction?srcOf(last.direction):studyLang;
+function rerender(){   // readings became available (dictionary loaded)
+  try{if(last.plain)showResult(last.direction,last.input,last.plain);renderHist();
+    if(camFrozen||!$('vScan').hidden)refitAll();if(camOn&&!camFrozen)drawLive()}catch(e){}
+}
 
 /* One cell per Chinese character, pinyin beneath; other text stays inline. */
 function cells(text){
@@ -410,13 +509,14 @@ window.goBack=()=>{
 
 const lname=c=>((st.packs.find(p=>p.id===c)||{}).label||c);
 const srcOf=d=>(d||'').split('-')[0],tgtOf=d=>(d||'').split('-')[1];
-const ttsTag=c=>c==='zh'?'zh-CN':c==='en'?'en-US':c;
+const ttsTag=c=>c==='zh'?'zh-CN':c==='ja'?'ja-JP':c==='en'?'en-US':c;
 function pairs(){const L=st.packs.filter(p=>p.installed).map(p=>p.id);const out=[];
   L.forEach(a=>L.forEach(b=>{if(a!==b)out.push([a+'-'+b,lname(a)+' → '+lname(b)])}));return out}
 function setDir(d){dirSel=d;$('dirSelect').value=d}
 function renderTr(){
+  const ab=studyLang;
   const sel=$('dirSelect');
-  const opts=[['auto','Auto-detect'],...pairs()];
+  const opts=[['auto','Auto-detect · English ↔ '+SL[ab].short],...pairs()];
   sel.innerHTML=opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
   if(!opts.some(o=>o[0]===dirSel))dirSel='auto';
   sel.value=dirSel;
@@ -440,9 +540,8 @@ function renderHist(){
   $('hist').hidden=!hist.length;
   const box=$('histList');box.innerHTML='';
   hist.forEach((h,k)=>{
-    const zhSrc=srcOf(h.d)==='zh',zhDst=tgtOf(h.d)==='zh';
-    const d=document.createElement('div');d.className='card hi';
-    d.innerHTML=`<button class="icon unstar" aria-label="Remove star"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button><div class="hs"><div class="zh">${zhSrc?cells(h.i):esc(h.i)}</div></div><div class="hd"><div class="zh">${zhDst?cells(h.o):esc(h.o)}</div></div>`;
+        const d=document.createElement('div');d.className='card hi';
+    d.innerHTML=`<button class="icon unstar" aria-label="Remove star"><svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg></button><div class="hs">${richHtml(h.i,srcOf(h.d))}</div><div class="hd">${richHtml(h.o,tgtOf(h.d))}</div>`;
     d.querySelector('.unstar').onclick=e=>{e.stopPropagation();hist.splice(k,1);histSave();renderHist();updateStar()};
     d.onclick=()=>{setDir(h.d);$('in').value=h.i;autosize();showResult(h.d,h.i,h.o);window.scrollTo(0,0)};
     box.appendChild(d);
@@ -465,8 +564,9 @@ function packCard(p,box){
 function renderLang(){
   const box=$('packs');box.innerHTML='';st.packs.forEach(p=>packCard(p,box));
   const ob=$('ocrPacks');ob.innerHTML='';st.ocr.forEach(p=>packCard(p,ob));
+  const db=$('dataPacks');db.innerHTML='';(st.data||[]).forEach(p=>packCard(p,db));
 }
-function render(){renderTr();renderLang()}
+function render(){renderTr();renderLang();Object.keys(SL).forEach(l=>{if(!dataReady(l))delete WORDS[l]});jaInit();if(lInit&&!lCur)learnPick()}
 window.refresh=()=>{st=JSON.parse(Native.status());render()};
 
 window.onNative=m=>{
@@ -514,10 +614,11 @@ function go(){
   Native.translate(id,dirSel,text);
 }
 function showResult(dir,text,res){
-  const out=$('dstb');last={direction:dir,plain:res,input:text};const zhS=srcOf(dir)==='zh',zh=tgtOf(dir)==='zh';
-  $('src').hidden=!zhS;if(zhS)$('srcb').innerHTML=cells(text);
-  if(zh){out.className='out';out.innerHTML=`<div class="zh">${cells(res)}</div>`}
-  else{out.className='out';out.textContent=res}
+  const out=$('dstb');last={direction:dir,plain:res,input:text};const sl=srcOf(dir),tl=tgtOf(dir);
+  const rd=l=>l==='zh'||l==='ja';
+  $('src').hidden=!rd(sl);if(rd(sl)){$('srcb').innerHTML=richHtml(text,sl);$('srcLbl').textContent='Original · '+(sl==='ja'?'furigana':'pinyin')}
+  out.className='out';
+  if(rd(tl))out.innerHTML=richHtml(res,tl);else out.textContent=res
   resultUI(true);updateStar();
 }
 function say(which){
@@ -547,39 +648,36 @@ $('toTr').onclick=()=>show('tr');
 document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>say(b.dataset.say));
 
 /* ================= Learn: random word/phrase in a chosen language ================= */
-/* Learn: ~10.9k HSK 3.0 words with pinyin + English from CC-CEDICT (CC BY-SA 4.0), loaded from words-zh.txt (offline) */
-let ZH=null,lLevel='all',lCur=null,lInit=false;
-try{lLevel=localStorage.getItem('lLevel')||'all'}catch(e){}
-const LVLS=[['all','All'],['1','HSK 1'],['2','HSK 2'],['3','HSK 3'],['4','HSK 4'],['5','HSK 5'],['6','HSK 6'],['7','HSK 7–9']];
-if(!LVLS.some(l=>l[0]===lLevel))lLevel='all';
-async function zhLoad(){
-  if(ZH)return;
-  try{ZH=(await (await fetch('words-zh.txt')).text()).split('\n').filter(Boolean).map(l=>{const a=l.split('\t');return{h:a[0],p:a[1],e:a[2],l:a[3]}})}catch(e){ZH=[]}
-}
+/* Learn: random words from the downloaded study data for the active language */
+let lLevel={},lCur=null,lInit=false;
+try{lLevel=JSON.parse(localStorage.getItem('lLevels')||'{}')}catch(e){}
 /* one cell per character using CC-CEDICT's pinyin (right for polyphonic words); falls back to pinyin-pro */
 function cellsP(h,p){const ch=[...h],sy=p.split(' ');
   return ch.length===sy.length?ch.map((c,i)=>`<span class="c"><b>${esc(c)}</b><i>${esc(sy[i])}</i></span>`).join(''):cells(h)}
 async function learnPick(){
-  const w=$('lWord'),t=$('lTr');
-  await zhLoad();
-  const pool=ZH.filter(x=>lLevel==='all'||x.l===lLevel);
-  if(!pool.length){w.textContent='Word list unavailable';t.textContent='';lCur=null;return}
+  const l=studyLang,w=$('lWord'),t=$('lTr');
+  const list=await loadWords(l);
+  if(l!==studyLang)return;
+  $('lNeed').hidden=!!list;$('lNext').disabled=!list;
+  if(!list){
+    w.textContent='';t.textContent='';lCur=null;
+    $('lNeedTxt').textContent='Download the '+SL[l].name+' study data to see words here (works offline afterwards).';
+    $('lNeedBtn').onclick=()=>startPack('data_'+l);
+    return;
+  }
+  const lv=lLevel[l]||'all',pool=list.filter(x=>lv==='all'||x.l===lv);
+  if(!pool.length){w.textContent='No words at this level';t.textContent='';lCur=null;return}
   let x;do{x=pool[Math.floor(Math.random()*pool.length)]}while(pool.length>1&&lCur&&x.h===lCur.say);
-  lCur={say:x.h,tag:'zh-CN'};
-  w.innerHTML=`<div class="zh">${cellsP(x.h,x.p)}</div>`;t.textContent=x.e;
+  lCur={say:x.h,tag:SL[l].tts};
+  w.innerHTML=l==='zh'?`<div class="zh">${cellsP(x.h,x.r)}</div>`:`<div class="ja">${rubyWord(x.h,x.r)}</div>`;t.textContent=x.e;
 }
-function learnChips(){
-  const lv=$('lLevels');
-  lv.innerHTML=LVLS.map(l=>`<button data-v="${l[0]}" class="${l[0]===lLevel?'on':''}">${l[1]}</button>`).join('');
-  lv.querySelectorAll('button').forEach(b=>b.onclick=()=>{lLevel=b.dataset.v;try{localStorage.setItem('lLevel',lLevel)}catch(e){}learnChips();learnPick()});
-}
-function learnInit(){if(lInit)return;lInit=true;learnChips();learnPick()}
+function learnInit(){if(lInit)return;lInit=true;learnPick()}
 $('lNext').onclick=learnPick;
 $('lSay').onclick=()=>{if(lCur)Native.speak(lCur.say,lCur.tag)};
 $('tabTr').onclick=()=>show('tr');$('tabLearn').onclick=()=>show('learn');$('tabWrite').onclick=()=>show('write');
 
 /* ================= Write: draw Chinese words; recognised from the picture, so stroke order doesn't matter ================= */
-let strokes=[],inkCur=null,inkT=0,inkGen=0,inkDict=null;
+let strokes=[],inkCur=null,inkT=0,inkGen=0,inkDict=null,inkDictLang='';
 const inkCv=$('inkCv'),inkCx=inkCv.getContext('2d');
 function inkSize(){
   const r=inkCv.getBoundingClientRect(),d=window.devicePixelRatio||1;
@@ -614,7 +712,8 @@ inkCv.addEventListener('pointermove',e=>{
 const inkUp=()=>{if(!inkCur)return;inkCur=null;inkSchedule()};
 inkCv.addEventListener('pointerup',inkUp);inkCv.addEventListener('pointercancel',inkUp);
 function inkSchedule(){clearTimeout(inkT);inkGen++;if(!strokes.length){$('inkRes').innerHTML='';return}inkT=setTimeout(inkRecognize,800)}
-$('inkClr').onclick=()=>{strokes=[];inkCur=null;clearTimeout(inkT);inkGen++;inkDraw();$('inkRes').innerHTML=''};
+function clearInk(){strokes=[];inkCur=null;clearTimeout(inkT);inkGen++;inkDraw();$('inkRes').innerHTML=''}
+$('inkClr').onclick=clearInk;
 $('inkUndo').onclick=()=>{strokes.pop();inkDraw();inkSchedule()};
 window.addEventListener('resize',()=>{if(!$('vWrite').hidden)inkSize()});
 
@@ -654,14 +753,15 @@ function inkCrop(w,S){
   return c.toDataURL('image/png').split(',')[1];
 }
 async function inkLoadDict(){
-  if(inkDict)return;inkDict=new Map();
-  try{await zhLoad();ZH.forEach(x=>{if(!inkDict.has(x.h))inkDict.set(x.h,x)})}catch(e){}
+  if(inkDict&&inkDictLang===studyLang)return;
+  inkDictLang=studyLang;inkDict=new Map();
+  (await loadWords(studyLang)||[]).forEach(x=>{if(!inkDict.has(x.h))inkDict.set(x.h,x)});
 }
 function inkRecognize(){
   if(!strokes.length)return;
-  if(!st.ocr.some(p=>p.installed)){
-    $('inkRes').innerHTML='<div class="card banner"><p>Handwriting recognition uses the text recognition pack. Download it in Languages.</p><button class="btn pri sm" id="inkPack">Get pack</button></div>';
-    $('inkPack').onclick=()=>{langFromTr=true;show('lang')};return;
+  if(!ocrReady(studyLang)){
+    $('inkRes').innerHTML=`<div class="card banner"><p>Handwriting recognition uses the ${SL[studyLang].name} text recognition pack.</p><button class="btn pri sm" id="inkPack">Get pack</button></div>`;
+    $('inkPack').onclick=()=>startPack(studyLang==='ja'?'ocr_ja':'ocr_ppocr');return;
   }
   const gen=++inkGen,{words,S}=inkWords();
   $('inkRes').innerHTML='<div class="busy" style="margin-top:14px"><span class="spin"></span>Recognising…</div>';
@@ -683,28 +783,31 @@ function inkPhrase(words){
   const d=document.createElement('div');d.className='card ink-phrase';
   const cs=[];words.forEach(w=>w.forEach((x,i)=>cs.push({c:x.c,p:x.p,gap:i===0&&cs.length>0})));
   const sel=cs.map(()=>0);let tReq=0;
-  d.innerHTML='<div class="ip-h"><span class="lbl">Text</span><button class="icon" id="ipCopy" aria-label="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div><div class="ip-cols"></div><div class="ip-m" hidden><span class="lbl">Meaning</span><div class="it"></div></div>';
-  const cols=d.querySelector('.ip-cols'),it=d.querySelector('.it'),im=d.querySelector('.ip-m');
+  d.innerHTML='<div class="ip-h"><span class="lbl">Text</span><button class="icon" id="ipCopy" aria-label="Copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><button class="icon acc" aria-label="Listen"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg></button></div><div class="ip-cols"></div><div class="ip-r" hidden><span class="lbl">Reading</span><div class="rd"></div></div><div class="ip-m" hidden><span class="lbl">Meaning</span><div class="it"></div></div>';
+  const cols=d.querySelector('.ip-cols'),it=d.querySelector('.it'),im=d.querySelector('.ip-m'),ir=d.querySelector('.ip-r'),rd=d.querySelector('.rd'),lang=studyLang;
   const word=()=>cs.map((x,i)=>x.c[sel[i]]).join('');
   function render(){
     const t=word(),e=inkDict.get(t),ch=[...t];
-    let py=e&&e.p.split(' ').length===ch.length?e.p.split(' '):null;
-    if(!py){try{py=pinyinPro.pinyin(t,{type:'array'})}catch(_){py=[]}}
+    let py=[];
+    if(lang==='zh'){py=e&&e.r.split(' ').length===ch.length?e.r.split(' '):null;
+      if(!py){try{py=pinyinPro.pinyin(t,{type:'array'})}catch(_){py=[]}}}
+    else{   // Japanese: one reading line for the whole word (readings belong to words, not single characters)
+      const rt=e?e.r:readJa(t);rd.textContent=rt;ir.hidden=!rt||rt===t}
     cols.innerHTML=cs.map((x,i)=>{
       const c=x.c[sel[i]],low=x.p[sel[i]]<LOWP;
-      let h=`<div class="ip-col${x.gap?' gap':''}"><div class="c ink${low?' low':''}"><b>${esc(c)}</b><i>${HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></div>`;
+      let h=`<div class="ip-col${x.gap?' gap':''}"><div class="c ink${low?' low':''}"><b>${esc(c)}</b><i>${lang==='zh'&&HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></div>`;
       for(let j=0;j<3;j++)h+=x.c[j]!==undefined?`<button class="alt${j===sel[i]?' on':''}" data-i="${i}" data-j="${j}"><b>${esc(x.c[j])}</b><span>${Math.round(x.p[j]*100)}%</span></button>`:'<span class="alt none"></span>';
       return h+'</div>';
     }).join('');
     cols.querySelectorAll('button.alt').forEach(b=>b.onclick=()=>{sel[+b.dataset.i]=+b.dataset.j;render()});
     const rq=++tReq;im.hidden=false;
     if(e)it.textContent=e.e;
-    else if(!HAN.test(t)){it.textContent='';im.hidden=true}
-    else if(!anyInstalled())it.textContent='Download Chinese in Languages for a translation.';
-    else{it.innerHTML='<span class="spin sm"></span>';const id=++rid;reqs[id]=r=>{if(rq===tReq)it.textContent=r.error?'':r.text};Native.translate(id,'zh-en',t)}
+    else if(!HAN.test(t)&&!KANA.test(t)){it.textContent='';im.hidden=true}
+    else if(!installed(lang)||!installed('en'))it.textContent='Download '+SL[lang].name+' and English in Languages for a translation.';
+    else{it.innerHTML='<span class="spin sm"></span>';const id=++rid;reqs[id]=r=>{if(rq===tReq)it.textContent=r.error?'':r.text};Native.translate(id,lang+'-en',t)}
   }
   d.querySelector('#ipCopy').onclick=()=>copy(word());
-  d.querySelector('.ip-h .acc').onclick=()=>Native.speak(word(),'zh-CN');
+  d.querySelector('.ip-h .acc').onclick=()=>Native.speak(word(),SL[lang].tts);
   render();return d;
 }
 
@@ -712,7 +815,7 @@ function inkPhrase(words){
 let scan={url:'',w:0,h:0,regions:[],sel:-1,zoom:1};
 const ZOOMS=[1,1.5,2,3,4];
 function startScan(src){
-  if(!st.ocr.some(p=>p.installed)){toast('Download a text recognition pack first.');langFromTr=true;show('lang');return}
+  if(!ocrReady(studyLang)){toast('Download the '+SL[studyLang].name+' text recognition pack first.');langFromTr=true;show('lang');return}
   if(src==='camera'){show('cam');camOn=true;camZoom=1;zoomLabel(1);camHint('');$('camOv').innerHTML='';Native.camera(true);Native.live(true)}
   else Native.scan(src);
 }
@@ -724,7 +827,7 @@ function liveTranslate(){
   const t=liveQ.shift();
   liveBusy=true;
   const id=++rid;reqs[id]=r=>{liveBusy=false;
-    liveCache.set(t,r.error?{text:t,zh:false,skip:true}:{text:r.text,zh:tgtOf(r.direction)==='zh'});
+    liveCache.set(t,r.error?{text:t,skip:true}:{text:r.text,src:srcOf(r.direction),tgt:tgtOf(r.direction)});
     if(liveCache.size>300)liveCache.delete(liveCache.keys().next().value);
     drawLive();liveTranslate()};
   Native.translate(id,'auto',t);
@@ -900,16 +1003,6 @@ function buildBoxes(){
 }
 let pyMode=false;try{pyMode=localStorage.getItem('py')==='1'}catch(e){}
 const boxEl=i=>(camFrozen?$('camOv'):$('stage')).querySelector(`.rg[data-i="${i}"]`);
-function fit(el,r){
-  const rt=el.querySelector('.rt');if(!rt||rt.classList.contains('wait'))return;
-  const H=el.clientHeight;
-  const run=()=>{let fs=Math.max(10,Math.min(H/Math.max(r.lines,1)*(pyMode?.62:.78),44));rt.style.fontSize=fs+'px';
-    if(!pyMode)while(fs>9&&rt.scrollHeight>H+4){fs-=1;rt.style.fontSize=fs+'px'}   // pinyin mode may grow downward
-    return fs};
-  rt.classList.remove('nopy');
-  const fs=run();
-  if(!pyMode&&r.cache&&r.cache.zh&&fs<=11&&rt.scrollHeight>H+4){rt.classList.add('nopy');run()}   // no room: pinyin is in the sheet
-}
 function updateRegion(i){
   const r=scan.regions[i],el=boxEl(i);if(!el)return;
   if(pyMode){   // pinyin only: box the Chinese text; pinyin goes in a callout beside it
@@ -970,10 +1063,10 @@ function drawCallouts(){
   items.sort((a,b)=>b.sel-a.sel);
   layoutCallouts(host,scan.regions.map(r=>regRect(r,m)),items,B);
 }
-function pyHtml(t){return `<div class="pyl">${esc(pinyinPro.pinyin(t))}</div>`}
+function pyHtml(t){return `<div class="pyl">${esc(readInfo(t)||'…')}</div>`}
 function calloutHtml(r){
-  const c=r.cache,pyl=HAN.test(r.text)?pinyinPro.pinyin(r.text):'';
-  return (pyl?`<div class="pyl">${esc(pyl)}</div>`:'')+(c.zh?`<div class="zh">${cells(c.text)}</div>`:esc(c.text));
+  const c=r.cache,pyl=readInfo(r.text,c.src);
+  return (pyl?`<div class="pyl">${esc(pyl)}</div>`:'')+richHtml(c.text,c.tgt);
 }
 /* rects: every text box (obstacles) in host px; items: {k: index into rects, html, sel}, placed in order */
 function layoutCallouts(host,rects,items,B){
@@ -1005,9 +1098,9 @@ function pad(){const sh=$('sheet');$('vScan').style.paddingBottom=sh.hidden?'':(
 function showSheet(i){
   const r=scan.regions[i],sh=$('sheet');
   if(i<0||!r){sh.hidden=true;pad();return}
-  $('shOrig').innerHTML=HAN.test(r.text)?`<div class="zh">${cells(r.text)}</div>`:esc(r.text);
+  $('shOrig').innerHTML=richHtml(r.text,r.cache?r.cache.src:textLang(r.text));
   const t=$('shTr');
-  if(r.cache)t.innerHTML=r.cache.zh?`<div class="zh">${cells(r.cache.text)}</div>`:esc(r.cache.text);
+  if(r.cache)t.innerHTML=richHtml(r.cache.text,r.cache.tgt);
   else if(r.busy)t.innerHTML='<div class="busy"><span class="spin"></span>Translating…</div>';
   else t.innerHTML='<span class="mut">Tap the text to translate it.</span>';
   sh.hidden=false;pad();
@@ -1025,7 +1118,7 @@ function translateRegion(i,quiet){
   return new Promise(res=>{
     const id=++rid;reqs[id]=m=>{
       r.busy=false;
-      if(m.error){if(!quiet)toast(m.error)}else{r.cache={text:m.text,zh:tgtOf(m.direction)==='zh',src:srcOf(m.direction),tgt:tgtOf(m.direction)};r.show=true}
+      if(m.error){if(!quiet)toast(m.error)}else{r.cache={text:m.text,src:srcOf(m.direction),tgt:tgtOf(m.direction)};r.show=true}
       updateRegion(i);drawCallouts();if(scan.sel===i)showSheet(i);res(!m.error);
     };
     Native.translate(id,'auto',r.text);
@@ -1043,7 +1136,7 @@ $('scOrig').onclick=()=>{scan.regions.forEach((r,i)=>{r.show=false;updateRegion(
 $('zIn').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.min(k+1,ZOOMS.length-1)])};
 $('zOut').onclick=()=>{const k=ZOOMS.findIndex(z=>z>=scan.zoom);setZoom(ZOOMS[Math.max(k-1,0)])};
 $('shClose').onclick=()=>select(-1);
-$('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text,r.cache?ttsTag(r.cache.src):(HAN.test(r.text)?'zh-CN':'en-US'))};
+$('shSayO').onclick=()=>{const r=scan.regions[scan.sel];if(r)Native.speak(r.text,ttsTag(r.cache?r.cache.src:textLang(r.text)))};
 $('shSayT').onclick=()=>{const r=scan.regions[scan.sel];if(r&&r.cache)Native.speak(r.cache.text,ttsTag(r.cache.tgt))};
 $('shCopy').onclick=()=>{const r=scan.regions[scan.sel];if(!r||!r.cache)return;copy(r.cache.text)};
 $('scBack').onclick=()=>show('tr');
@@ -1114,6 +1207,7 @@ $('viewer').addEventListener('touchmove',e=>{
 $('viewer').addEventListener('touchend',()=>{pz=null},{passive:true});
 
 function setPy(on){
+  if(on&&studyLang==='ja'&&!dataReady('ja'))toast('Download the Japanese study data (Languages) for furigana.');
   pyMode=on;try{localStorage.setItem('py',on?'1':'0')}catch(e){}
   $('pyBtn').classList.toggle('pyon',on);$('scPy').classList.toggle('pyon',on);
   if(camOn&&!camFrozen){liveQ=[];drawLive();if(!on)liveTranslate()}
@@ -1128,5 +1222,5 @@ $('shutter').onclick=()=>{camWait=true;Native.live(false);$('camOv').innerHTML='
 $('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 
-refresh();autosize();show(anyInstalled()?'tr':'lang');
+refresh();autosize();updateLangUI();if(Native.setLang)Native.setLang(studyLang);show(anyInstalled()?'tr':'lang');
 </script></div></body></html>
