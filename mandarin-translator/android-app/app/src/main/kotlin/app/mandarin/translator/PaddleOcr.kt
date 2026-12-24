@@ -278,6 +278,14 @@ class PaddleOcr(
         return recognizeDetailed(img, box, k)
     }
 
+    /** Dictionary entries that are single Chinese characters (BMP CJK ideographs). */
+    private val han: IntArray by lazy { chars.indices.filter { it > 0 && chars[it].length == 1 && chars[it][0] in '\u3400'..'\u9fff' }.toIntArray() }
+
+    /**
+     * Handwriting decode: only Chinese characters may win (a bare stroke is 一, not "1"), and if nothing beats the CTC blank
+     * anywhere (sparse or tiny drawings) we still return the single most Chinese-looking slice as a low-confidence guess
+     * instead of nothing. Each character carries its top-[k] alternatives.
+     */
     private fun recognizeDetailed(img: RgbImage, box: Box, k: Int): List<CharCands> {
         val h = REC_H
         val w = max(8, (h * box.len / box.th).toInt())
@@ -288,21 +296,34 @@ class PaddleOcr(
             steps = shape[1].toInt(); classes = shape[2].toInt()
             logits = FloatArray(steps * classes); buf.get(logits)
         }
-        fun best(s: Int): Int { var b = 0; var bv = -Float.MAX_VALUE; val o = s * classes
-            for (c in 0 until classes) if (logits[o + c] > bv) { bv = logits[o + c]; b = c }; return b }
+        val hanIdx = han.filter { it < classes }
+        val bestHan = IntArray(steps); val bestP = FloatArray(steps)
+        for (s in 0 until steps) {
+            var b = hanIdx[0]; var bv = -Float.MAX_VALUE; val o = s * classes
+            for (c in hanIdx) if (logits[o + c] > bv) { bv = logits[o + c]; b = c }
+            bestHan[s] = b; bestP[s] = bv
+        }
+        fun cands(step: Int, renorm: Boolean): CharCands {
+            val o = step * classes
+            val top = hanIdx.sortedByDescending { logits[o + it] }.take(k)
+            val z = if (renorm) hanIdx.sumOf { logits[o + it].toDouble() }.toFloat().coerceAtLeast(1e-12f) else 1f
+            return CharCands(top.map { chars[it] }, top.map { logits[o + it] / z })
+        }
         val out = ArrayList<CharCands>()
         var s = 0
         while (s < steps) {
-            val c = best(s)
-            if (c == 0 || c >= chars.size) { s++; continue }
-            // a run of identical winners is one character: take the step where it is most certain
+            if (bestP[s] <= logits[s * classes]) { s++; continue }          // blank wins this slice
+            // a run of identical winners is one character: take the slice where it is most certain
             var e = s; var peak = s
-            while (e + 1 < steps && best(e + 1) == c) { e++; if (logits[e * classes + c] > logits[peak * classes + c]) peak = e }
-            val o = peak * classes
-            // top-k real characters at that step (the CTC blank is not a character)
-            val idx = (1 until minOf(classes, chars.size)).filter { chars[it].isNotBlank() }.sortedByDescending { logits[o + it] }.take(k)
-            out.add(CharCands(idx.map { chars[it] }, idx.map { logits[o + it] }))
+            while (e + 1 < steps && bestP[e + 1] > logits[(e + 1) * classes] && bestHan[e + 1] == bestHan[s]) {
+                e++; if (bestP[e] > bestP[peak]) peak = e
+            }
+            out.add(cands(peak, false))
             s = e + 1
+        }
+        if (out.isEmpty() && steps > 0) {
+            var pk = 0; for (t in 1 until steps) if (bestP[t] > bestP[pk]) pk = t
+            out.add(cands(pk, true))      // best guess among Chinese characters, shown as uncertain
         }
         return out
     }
