@@ -48,7 +48,6 @@ button:disabled{opacity:.45;cursor:default}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 html.cam,html.cam body{background:transparent!important}
 #vCam{position:fixed;inset:0;z-index:20;color:#fff}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}#flash.go{animation:fl .25s ease-out}@keyframes fl{0%{opacity:.7}100%{opacity:0}}
 #camStage{position:absolute;inset:0;transform-origin:0 0}
 #vCam{touch-action:none}
 .viewer{touch-action:pan-x pan-y}
@@ -345,12 +344,11 @@ textarea::placeholder{color:var(--mut)}
 
 <!-- ============ Live camera ============ -->
 <section id="vCam" hidden>
-  <div id="flash"></div><div id="camStage"><img id="camImg" alt=""><div id="camOv"></div></div>
+  <div id="camStage"><img id="camImg" alt=""><div id="camOv"></div></div>
   <div class="cam-top">
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
     <span class="livebtn" id="zoomLbl" hidden></span>
-    <select class="langsel livesel" id="camLang" aria-label="Text language"></select>
     <button class="btn livebtn" id="pyBtn">拼音 only</button>
   </div>
   <div class="cam-hint" id="camHint" style="display:none"></div>
@@ -472,6 +470,7 @@ function setStudy(l){
   studyLang=l;try{localStorage.setItem('sl',l)}catch(e){}
   if(Native.setLang)Native.setLang(l);
   clearInk();inkDict=null;lCur=null;
+  if(dirSel!=='auto'&&SL[srcOf(dirSel)]&&installed(l)){const t=tgtOf(dirSel);dirSel=l+'-'+(t===l?'en':t)}
   updateLangUI();jaInit();learnPick();renderTr();
   if((!$('vScan').hidden||!$('vCam').hidden)&&!ocrReady(l))toast('Download the '+SL[l].name+' text recognition pack in Languages.');
 }
@@ -480,7 +479,7 @@ function langChips(el){
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>setStudy(b.dataset.l));
 }
 function updateLangUI(){
-  ['scLang','camLang'].forEach(id=>{const e=$(id);
+  ['scLang'].forEach(id=>{const e=$(id);
     e.innerHTML=Object.keys(SL).map(k=>`<option value="${k}">${SL[k].short}</option>`).join('');e.value=studyLang;e.onchange=()=>setStudy(e.value)});
   langChips($('lLang'));langChips($('wLang'));
   $('pyBtn').textContent=SL[studyLang].py;$('scPy').textContent=SL[studyLang].py;
@@ -611,6 +610,7 @@ window.onNative=m=>{
   else if(m.type==='ocr_start'){if(camOn)camHint('Reading text…');else scanLoading()}
   else if(m.type==='ocr_cancel'){}
   else if(m.type==='ocr_error'){toast('Could not read the picture: '+m.msg);if(camOn){camWait=false;if(camFrozen)camUnfreeze();else{Native.live(true);camHint('')}}else scanFail()}
+  else if(m.type==='scan_snap'){if(camOn&&camWait&&!camFrozen)camFreeze({url:m.url,w:m.w,h:m.h,regions:[]},true)}
   else if(m.type==='scan_preview'){if(camOn&&camWait)camFreeze(m,true)}
   else if(m.type==='scan_result'){if(camOn){if(camWait){camWait=false;camFreeze(m)}}else scanShow(m)}
   else if(m.type==='live_result')liveResult(m);
@@ -666,7 +666,8 @@ function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.mi
   $('cnt').textContent=t.value.length?t.value.length+' chars':'';$('clr').hidden=!t.value}
 
 $('fromSel').onchange=e=>{
-  const f=e.target.value,L=st.packs.filter(p=>p.installed).map(p=>p.id);
+  const f=e.target.value;if(SL[f])setStudy(f);
+  const L=st.packs.filter(p=>p.installed).map(p=>p.id);
   if(f==='auto')dirSel='auto';
   else{let t=dirSel!=='auto'?tgtOf(dirSel):'';if(!t||t===f)t=L.includes('en')&&f!=='en'?'en':L.find(c=>c!==f);dirSel=t?f+'-'+t:'auto'}
   last={};syncDir();go()};
@@ -1253,7 +1254,7 @@ function setPy(on){
 $('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
 setPy(pyMode);
 $('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
-$('shutter').onclick=()=>{const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');camWait=true;Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
+$('shutter').onclick=()=>{camWait=true;Native.live(false);$('camOv').innerHTML='';Native.capture()};
 $('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 

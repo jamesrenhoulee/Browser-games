@@ -124,6 +124,18 @@ class MainActivity : AppCompatActivity() {
         } finally { img.close() }
     }
 
+    /** Grabs the frame currently on screen so the page can freeze on it at once; the full photo replaces it when ready. */
+    private fun snapPreview() {
+        val bm = try { if (::preview.isInitialized) preview.bitmap else null } catch (_: Throwable) { null } ?: return
+        ocrWorker.execute {
+            try {
+                File(capturesDir(), "snap.jpg").outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                val url = "https://appassets.androidplatform.net/captures/snap.jpg?t=${System.currentTimeMillis()}"
+                emit(JSONObject().put("type", "scan_snap").put("url", url).put("w", bm.width).put("h", bm.height))
+            } catch (_: Throwable) {}
+        }
+    }
+
     private fun takePhoto() {
         val cap = imageCapture ?: return
         liveOn = false
@@ -360,7 +372,7 @@ class MainActivity : AppCompatActivity() {
                 c.cameraControl.setZoomRatio(ratio.toFloat().coerceIn(zs.minZoomRatio, zs.maxZoomRatio))
             }
         }
-        @JavascriptInterface fun capture() { runOnUiThread { takePhoto() } }
+        @JavascriptInterface fun capture() { runOnUiThread { snapPreview(); takePhoto() } }
 
         /** Handwriting: [b64] is a PNG/JPEG of one drawn word (black on white); the reply is a "result" for [reqId]. */
         @JavascriptInterface fun ink(reqId: Int, b64: String) {
