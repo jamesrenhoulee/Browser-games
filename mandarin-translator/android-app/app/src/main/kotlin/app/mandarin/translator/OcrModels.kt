@@ -43,7 +43,7 @@ class OcrModels(private val ctx: Context) {
                 PackFile("rec.onnx", OCR_JA_BASE + "japan_PP-OCRv3_rec_infer.onnx", 5_000_000))),
             OcrPack("data_zh", "Chinese study words", "HSK 1–9 word list, about 0.6 MB", "data", "zh", listOf(
                 PackFile("words.txt", DATA_BASE + "words-zh.txt", 50_000))),
-            OcrPack("data_ja", "Japanese study words and readings", "JLPT word list and furigana dictionary, about 18 MB", "data", "ja",
+            OcrPack("data_ja", "Japanese study words and readings", "JLPT word list and reading (romaji) dictionary, about 18 MB", "data", "ja",
                 listOf(PackFile("words.txt", DATA_BASE + "words-ja.txt", 50_000)) +
                     KUROMOJI_DICT.map { PackFile(it, DATA_BASE + it.substringAfter('/').replace("/", "-"), 100) }),
         )

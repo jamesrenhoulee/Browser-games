@@ -41,10 +41,10 @@ button:disabled{opacity:.45;cursor:default}
 .card-b{padding:4px 16px 16px}
 
 .dirrow{display:flex;gap:8px;align-items:stretch}
-.swap{flex:none;width:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--acc);box-shadow:var(--shadow)}
+.swap{flex:none;width:44px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--acc);box-shadow:var(--shadow)}
 .swap:active{filter:brightness(.94)}
 .sel{position:relative;flex:1;min-width:0}
-.sel select{appearance:none;-webkit-appearance:none;width:100%;height:52px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font:inherit;font-size:16px;font-weight:600;padding:0 40px 0 16px;box-shadow:var(--shadow);text-overflow:ellipsis}
+.sel select{appearance:none;-webkit-appearance:none;width:100%;height:52px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font:inherit;font-size:16px;font-weight:600;padding:0 34px 0 12px;box-shadow:var(--shadow);text-overflow:ellipsis}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 html.cam,html.cam body{background:transparent!important}
 #vCam{position:fixed;inset:0;z-index:20;color:#fff}
@@ -222,7 +222,7 @@ textarea::placeholder{color:var(--mut)}
 .langsel{height:38px;border-radius:19px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:14px;font-weight:600;padding:0 10px;max-width:130px}
 .livesel{background:rgba(0,0,0,.4);color:#fff;border-color:transparent;height:40px;padding:0 12px}
 .ja{white-space:pre-wrap;line-height:2.1;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-.ja ruby{ruby-position:over}.ja rt{font-size:.5em;color:var(--acc);font-weight:500}
+.ja ruby{ruby-position:over}.ja ruby{margin:0 .12em}.ja rt{font-size:.62em;color:var(--acc);font-weight:500}
 .lword .ja{font-size:44px;line-height:1.9}
 .sheet .ja,.hi .ja{line-height:2}
 .co .ja{line-height:1.9}
@@ -241,8 +241,9 @@ textarea::placeholder{color:var(--mut)}
   </div>
 
   <div class="dirrow">
-  <div class="sel"><select id="dirSelect" aria-label="Language pair"></select><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
-  <button class="swap" id="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></button>
+  <div class="sel"><select id="fromSel" aria-label="Translate from"></select><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+  <button class="swap" id="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
+  <div class="sel"><select id="toSel" aria-label="Translate to"></select><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
   </div>
 
   <div class="card banner" id="noPacks" hidden>
@@ -316,7 +317,7 @@ textarea::placeholder{color:var(--mut)}
   <p class="lead sm">Lets Scan, the camera and Write read text. One pack per language (each also reads English).</p>
   <div id="ocrPacks"></div>
   <h2 class="sec">Study data</h2>
-  <p class="lead sm">Word lists for Learn and Write, plus the Japanese reading (furigana) dictionary.</p>
+  <p class="lead sm">Word lists for Learn and Write, plus the Japanese reading dictionary (for romaji).</p>
   <div id="dataPacks"></div>
 
 </section>
@@ -398,15 +399,37 @@ const SL={
   zh:{short:'中文',label:'中文 Mandarin',tts:'zh-CN',py:'拼音 only',name:'Chinese',read:'pinyin',
     levels:[['all','All'],['1','HSK 1'],['2','HSK 2'],['3','HSK 3'],['4','HSK 4'],['5','HSK 5'],['6','HSK 6'],['7','HSK 7–9']],
     credit:'Words: HSK 3.0 list with CC-CEDICT definitions (CC BY-SA 4.0).'},
-  ja:{short:'日本語',label:'日本語 Japanese',tts:'ja-JP',py:'ふりがな only',name:'Japanese',read:'furigana',
+  ja:{short:'日本語',label:'日本語 Japanese',tts:'ja-JP',py:'romaji only',name:'Japanese',read:'romaji',
     levels:[['all','All'],['N5-N4','N5–N4'],['N3','N3'],['N2','N2'],['N1','N1']],
-    credit:'Words: JLPT list with JMdict glosses (EDRDG, CC BY-SA 4.0). Furigana: kuromoji (Apache-2.0).'}};
+    credit:'Words: JLPT list with JMdict glosses (EDRDG, CC BY-SA 4.0). Readings: kuromoji (Apache-2.0).'}};
 let studyLang='zh';try{studyLang=localStorage.getItem('sl')||'zh'}catch(e){}
 if(!SL[studyLang])studyLang='zh';
 const ocrReady=l=>(st.ocr||[]).some(p=>p.sl===l&&p.installed);
 const dataReady=l=>(st.data||[]).some(p=>p.sl===l&&p.installed);
 const KANA=/[\u3040-\u30ff]/;
 const textLang=t=>KANA.test(t)?'ja':HAN.test(t)?studyLang:'en';   // best guess when the translator didn't say
+/* Romaji (Hepburn). Readings stay hiragana/katakana in the data; only romaji is shown to the user. */
+const ROM=(()=>{const m={};
+  const row=(k,r)=>{const K=[...k];r.split(' ').forEach((x,i)=>{if(K[i]!=='_')m[K[i]]=x})};
+  row('あいうえお','a i u e o');row('かきくけこ','ka ki ku ke ko');row('さしすせそ','sa shi su se so');row('たちつてと','ta chi tsu te to');
+  row('なにぬねの','na ni nu ne no');row('はひふへほ','ha hi fu he ho');row('まみむめも','ma mi mu me mo');row('や_ゆ_よ','ya _ yu _ yo');
+  row('らりるれろ','ra ri ru re ro');row('わゐ_ゑを','wa i _ e o');row('がぎぐげご','ga gi gu ge go');row('ざじずぜぞ','za ji zu ze zo');
+  row('だぢづでど','da ji zu de do');row('ばびぶべぼ','ba bi bu be bo');row('ぱぴぷぺぽ','pa pi pu pe po');m['ゔ']='vu';m['ゝ']='';return m})();
+const SMV={'ぁ':'a','ぃ':'i','ぅ':'u','ぇ':'e','ぉ':'o'},SMY={'ゃ':'a','ゅ':'u','ょ':'o'},MAC={a:'ā',i:'ī',u:'ū',e:'ē',o:'ō'};
+function romaji(t){
+  t=kata2hira(t);const c=[...t];let o='',dbl=false;
+  const put=x=>{if(dbl&&x&&/^[a-z]/.test(x)){x=(x[0]==='c'&&x[1]==='h'?'t':x[0])+x}dbl=false;o+=x};
+  for(let i=0;i<c.length;i++){const ch=c[i];let r=ROM[ch];
+    if(ch==='っ'){dbl=true;continue}
+    if(ch==='ん'){const n=ROM[c[i+1]]||'';put(/^[aiueoy]/.test(n)||/[ぁ-ぉゃ-ょ]/.test(c[i+1]||'')?"n'":'n');continue}
+    if(ch==='ー'){const v=o.match(/[aiueo]$/);o=o.replace(/[aiueo]$/,v?MAC[v[0]]:'');if(!v)o+='-';continue}
+    if(r===undefined){put(ch);continue}
+    const nx=c[i+1];
+    if(nx&&SMY[nx]&&/i$/.test(r)){r=/^(shi|chi|ji)$/.test(r)?r.slice(0,-1)+SMY[nx]:r.slice(0,-1)+'y'+SMY[nx];i++}
+    else if(nx&&SMV[nx]&&r.length>1){r=r==='fu'?'f'+SMV[nx]:r==='u'?'w'+SMV[nx]:/^(shi|chi|ji)$/.test(r)?r.slice(0,-1)+SMV[nx]:r.slice(0,-1)+SMV[nx];i++}
+    put(r)}
+  return o;
+}
 /* Japanese readings: kuromoji.js (library bundled) with its dictionary downloaded as study data */
 let jaTok=null,jaLoading=false;
 function jaInit(){
@@ -415,17 +438,18 @@ function jaInit(){
   const go=()=>kuromoji.builder({dicPath:'/data/ja/dict/'}).build((err,t)=>{jaLoading=false;if(err){console.log('kuromoji',err);return}jaTok=t;rerender()});
   if(window.kuromoji)go();else{const sc=document.createElement('script');sc.src='kuromoji.js';sc.onload=go;sc.onerror=()=>{jaLoading=false};document.head.appendChild(sc)}
 }
-const kata2hira=t=>t.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
-const hasReading=t=>t.reading&&t.reading!=='*';
-function rubyJa(text){   // furigana over the kanji of each word
+function kata2hira(t){return t.replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60))}
+const pron=t=>(t.pronunciation&&t.pronunciation!=='*')?t.pronunciation:(t.reading&&t.reading!=='*'?t.reading:'');
+const JPUNCT=/^[\s\u3000-\u303f\uff00-\uff0f\uff1a-\uff20\u2000-\u206f]+$/;
+function rubyJa(text){   // romaji over each word
   if(!jaTok)return esc(text);
-  return jaTok.tokenize(text).map(t=>{const sf=t.surface_form;
-    if(!HAN.test(sf)||!hasReading(t))return esc(sf);
-    const r=kata2hira(t.reading);return r===sf?esc(sf):`<ruby>${esc(sf)}<rt>${esc(r)}</rt></ruby>`}).join('');
+  return jaTok.tokenize(text).map(t=>{const sf=t.surface_form,r=pron(t);
+    if(!r||JPUNCT.test(sf)||!(HAN.test(sf)||KANA.test(sf)))return esc(sf);
+    const ro=romaji(r);return `<ruby>${esc(sf)}<rt>${esc(ro)}</rt></ruby>`}).join('');
 }
-function readJa(text){   // the same, as one plain hiragana line
-  if(!jaTok||!HAN.test(text))return '';
-  return jaTok.tokenize(text).map(t=>{const sf=t.surface_form;return HAN.test(sf)&&hasReading(t)?kata2hira(t.reading):sf}).join('');
+function readJa(text){   // the same, as one plain romaji line
+  if(!jaTok||!(HAN.test(text)||KANA.test(text)))return '';
+  return jaTok.tokenize(text).map(t=>{const r=pron(t);return r&&!JPUNCT.test(t.surface_form)?romaji(r):t.surface_form}).join(' ').replace(/\s+([、。！？,.!?])/g,'$1').replace(/ +/g,' ').trim();
 }
 function readInfo(text,lang){lang=lang||textLang(text);
   return lang==='zh'?(HAN.test(text)?pinyinPro.pinyin(text):''):lang==='ja'?readJa(text):''}
@@ -433,7 +457,7 @@ function readInfo(text,lang){lang=lang||textLang(text);
 function richHtml(text,lang){
   return lang==='zh'?`<div class="zh">${cells(text)}</div>`:lang==='ja'?`<div class="ja">${rubyJa(text)}</div>`:esc(text);
 }
-const rubyWord=(h,r)=>HAN.test(h)&&r&&r!==h?`<ruby>${esc(h)}<rt>${esc(r)}</rt></ruby>`:esc(h);
+const rubyWord=(h,r)=>r?`<ruby>${esc(h)}<rt>${esc(romaji(r))}</rt></ruby>`:esc(h);
 /* word lists come from the downloaded study data: /data/<lang>/words.txt  (word, reading, English, level) */
 const WORDS={};
 async function loadWords(l){
@@ -460,7 +484,7 @@ function updateLangUI(){
     e.innerHTML=Object.keys(SL).map(k=>`<option value="${k}">${SL[k].short}</option>`).join('');e.value=studyLang;e.onchange=()=>setStudy(e.value)});
   langChips($('lLang'));langChips($('wLang'));
   $('pyBtn').textContent=SL[studyLang].py;$('scPy').textContent=SL[studyLang].py;
-  $('srcLbl').textContent='Original · '+(srcLangHint()==='ja'?'furigana':srcLangHint()==='zh'?'pinyin':'reading');
+  $('srcLbl').textContent='Original · '+(srcLangHint()==='ja'?'romaji':srcLangHint()==='zh'?'pinyin':'reading');
   $('lCr').textContent=SL[studyLang].credit;
   $('inkHint').innerHTML='Draw one or more '+SL[studyLang].name+' words here.<br>Stroke order doesn’t matter.';
   const lv=$('lLevels'),cur=lLevel[studyLang]||'all';
@@ -512,14 +536,20 @@ const srcOf=d=>(d||'').split('-')[0],tgtOf=d=>(d||'').split('-')[1];
 const ttsTag=c=>c==='zh'?'zh-CN':c==='ja'?'ja-JP':c==='en'?'en-US':c;
 function pairs(){const L=st.packs.filter(p=>p.installed).map(p=>p.id);const out=[];
   L.forEach(a=>L.forEach(b=>{if(a!==b)out.push([a+'-'+b,lname(a)+' → '+lname(b)])}));return out}
-function setDir(d){dirSel=d;$('dirSelect').value=d}
+function setDir(d){dirSel=d;syncDir()}
+const shortName=c=>({en:'English',zh:'中文',ja:'日本語'}[c]||lname(c).replace(/ \(.*\)$/,''));
+function syncDir(){
+  const L=st.packs.filter(p=>p.installed).map(p=>p.id),f=$('fromSel'),t=$('toSel');
+  const fs=srcOf(dirSel)||'auto';
+  f.innerHTML=[['auto','Auto-detect'],...L.map(c=>[c,shortName(c)])].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
+  f.value=dirSel==='auto'?'auto':fs;
+  if(dirSel==='auto'){t.innerHTML=`<option value="auto">Auto · ${SL[studyLang].short}↔English</option>`;t.value='auto';t.disabled=true}
+  else{t.disabled=false;const O=L.filter(c=>c!==fs);t.innerHTML=O.map(c=>`<option value="${c}">${shortName(c)}</option>`).join('');t.value=tgtOf(dirSel)}
+}
 function renderTr(){
-  const ab=studyLang;
-  const sel=$('dirSelect');
-  const opts=[['auto','Auto-detect · English ↔ '+SL[ab].short],...pairs()];
-  sel.innerHTML=opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
-  if(!opts.some(o=>o[0]===dirSel))dirSel='auto';
-  sel.value=dirSel;
+  const L=st.packs.filter(p=>p.installed).map(p=>p.id);
+  if(dirSel!=='auto'&&!(L.includes(srcOf(dirSel))&&L.includes(tgtOf(dirSel))&&srcOf(dirSel)!==tgtOf(dirSel)))dirSel='auto';
+  syncDir();
   $('noPacks').hidden=anyInstalled();
 }
 /* History (stored on device) */
@@ -616,7 +646,7 @@ function go(){
 function showResult(dir,text,res){
   const out=$('dstb');last={direction:dir,plain:res,input:text};const sl=srcOf(dir),tl=tgtOf(dir);
   const rd=l=>l==='zh'||l==='ja';
-  $('src').hidden=!rd(sl);if(rd(sl)){$('srcb').innerHTML=richHtml(text,sl);$('srcLbl').textContent='Original · '+(sl==='ja'?'furigana':'pinyin')}
+  $('src').hidden=!rd(sl);if(rd(sl)){$('srcb').innerHTML=richHtml(text,sl);$('srcLbl').textContent='Original · '+(sl==='ja'?'romaji':'pinyin')}
   out.className='out';
   if(rd(tl))out.innerHTML=richHtml(res,tl);else out.textContent=res
   resultUI(true);updateStar();
@@ -635,7 +665,12 @@ function copy(text){
 function autosize(){const t=$('in');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,window.innerHeight*.38)+'px';
   $('cnt').textContent=t.value.length?t.value.length+' chars':'';$('clr').hidden=!t.value}
 
-$('dirSelect').onchange=e=>{dirSel=e.target.value;last={};go()};
+$('fromSel').onchange=e=>{
+  const f=e.target.value,L=st.packs.filter(p=>p.installed).map(p=>p.id);
+  if(f==='auto')dirSel='auto';
+  else{let t=dirSel!=='auto'?tgtOf(dirSel):'';if(!t||t===f)t=L.includes('en')&&f!=='en'?'en':L.find(c=>c!==f);dirSel=t?f+'-'+t:'auto'}
+  last={};syncDir();go()};
+$('toSel').onchange=e=>{dirSel=srcOf(dirSel)+'-'+e.target.value;last={};syncDir();go()};
 $('histClr').onclick=()=>{if(confirm('Remove all starred phrases?')){hist=[];histSave();renderHist()}};
 renderHist();
 $('in').addEventListener('input',()=>{autosize();clearTimeout(goT);goT=setTimeout(go,350)});
@@ -792,7 +827,7 @@ function inkPhrase(words){
     if(lang==='zh'){py=e&&e.r.split(' ').length===ch.length?e.r.split(' '):null;
       if(!py){try{py=pinyinPro.pinyin(t,{type:'array'})}catch(_){py=[]}}}
     else{   // Japanese: one reading line for the whole word (readings belong to words, not single characters)
-      const rt=e?e.r:readJa(t);rd.textContent=rt;ir.hidden=!rt||rt===t}
+      const rt=e?romaji(e.r):readJa(t);rd.textContent=rt;ir.hidden=!rt}
     cols.innerHTML=cs.map((x,i)=>{
       const c=x.c[sel[i]],low=x.p[sel[i]]<LOWP;
       let h=`<div class="ip-col${x.gap?' gap':''}"><div class="c ink${low?' low':''}"><b>${esc(c)}</b><i>${lang==='zh'&&HAN.test(c)?esc(py[i]||''):'&nbsp;'}</i></div>`;
@@ -1207,7 +1242,7 @@ $('viewer').addEventListener('touchmove',e=>{
 $('viewer').addEventListener('touchend',()=>{pz=null},{passive:true});
 
 function setPy(on){
-  if(on&&studyLang==='ja'&&!dataReady('ja'))toast('Download the Japanese study data (Languages) for furigana.');
+  if(on&&studyLang==='ja'&&!dataReady('ja'))toast('Download the Japanese study data (Languages) for romaji.');
   pyMode=on;try{localStorage.setItem('py',on?'1':'0')}catch(e){}
   $('pyBtn').classList.toggle('pyon',on);$('scPy').classList.toggle('pyon',on);
   if(camOn&&!camFrozen){liveQ=[];drawLive();if(!on)liveTranslate()}
