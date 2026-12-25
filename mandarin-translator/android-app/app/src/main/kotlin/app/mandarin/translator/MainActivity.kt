@@ -126,11 +126,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun takePhoto() {
         val cap = imageCapture ?: return
-        val f = captureFile().also { it.delete() }
         liveOn = false
-        cap.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), ContextCompat.getMainExecutor(this),
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(o: ImageCapture.OutputFileResults) { runOcr(Uri.fromFile(f)) }
+        // In-memory capture: no JPEG file write/read-back/EXIF pass before the picture can be shown.
+        cap.takePicture(ContextCompat.getMainExecutor(this),
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val rot = image.imageInfo.rotationDegrees
+                    val bytes = try { image.planes[0].buffer.let { b -> ByteArray(b.remaining()).also { b.get(it) } } } finally { image.close() }
+                    emit(JSONObject().put("type", "ocr_start"))
+                    runOcrWith { decodeJpeg(bytes, rot) }
+                }
                 override fun onError(e: ImageCaptureException) {
                     emit(JSONObject().put("type", "ocr_error").put("msg", e.message ?: "capture failed"))
                 }
@@ -169,11 +174,28 @@ class MainActivity : AppCompatActivity() {
         return if (m.isIdentity) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
     }
 
+    private fun decodeJpeg(bytes: ByteArray, rotation: Int, maxSide: Int = 1800): Bitmap {
+        val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, b)
+        var sample = 1
+        while (maxOf(b.outWidth, b.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalStateException("Could not read the picture")
+        val m = Matrix().apply { postRotate(rotation.toFloat()) }
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(raw.width, raw.height))
+        m.postScale(scale, scale)
+        return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+    }
+
     private fun runOcr(uri: Uri) {
         emit(JSONObject().put("type", "ocr_start"))
+        runOcrWith { loadBitmap(uri) }
+    }
+
+    private fun runOcrWith(load: () -> Bitmap) {
         ocrWorker.execute {
             try {
-                val bmp = loadBitmap(uri)
+                val bmp = load()
                 File(capturesDir(), "scan.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                 val url = "https://appassets.androidplatform.net/captures/scan.jpg?t=${System.currentTimeMillis()}"
                 // show the picture right away; the text boxes follow when OCR finishes

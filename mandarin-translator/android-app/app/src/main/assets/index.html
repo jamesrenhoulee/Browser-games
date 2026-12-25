@@ -48,6 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 .sel svg{position:absolute;right:14px;top:50%;margin-top:-9px;width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 html.cam,html.cam body{background:transparent!important}
 #vCam{position:fixed;inset:0;z-index:20;color:#fff}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}#flash.go{animation:fl .25s ease-out}@keyframes fl{0%{opacity:.7}100%{opacity:0}}
 #camStage{position:absolute;inset:0;transform-origin:0 0}
 #vCam{touch-action:none}
 .viewer{touch-action:pan-x pan-y}
@@ -344,7 +345,7 @@ textarea::placeholder{color:var(--mut)}
 
 <!-- ============ Live camera ============ -->
 <section id="vCam" hidden>
-  <div id="camStage"><img id="camImg" alt=""><div id="camOv"></div></div>
+  <div id="flash"></div><div id="camStage"><img id="camImg" alt=""><div id="camOv"></div></div>
   <div class="cam-top">
     <button class="icon" id="camBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <span class="sp"></span>
@@ -1252,7 +1253,7 @@ function setPy(on){
 $('pyBtn').onclick=()=>setPy(!pyMode);$('scPy').onclick=()=>setPy(!pyMode);
 setPy(pyMode);
 $('camBack').onclick=()=>{camFrozen?camUnfreeze():show('tr')};$('retake').onclick=()=>camUnfreeze();$('camGal').onclick=()=>{show('tr');startScan('gallery')};
-$('shutter').onclick=()=>{camWait=true;Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
+$('shutter').onclick=()=>{const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');camWait=true;Native.live(false);$('camOv').innerHTML='';camHint('Capturing…');Native.capture()};
 $('scGal').onclick=()=>startScan('gallery');
 window.addEventListener('resize',()=>{if(!$('vScan').hidden)refitAll();if(camFrozen)camLayout()});
 
