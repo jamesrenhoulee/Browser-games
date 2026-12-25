@@ -236,7 +236,6 @@ textarea::placeholder{color:var(--mut)}
 <section id="vTr">
   <div class="top">
     <h1>Translator</h1>
-    <select class="langsel" id="trLang" aria-label="Study language"></select>
     <button class="btn sm" id="toLang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/></svg>Languages</button>
   </div>
 
@@ -480,7 +479,7 @@ function langChips(el){
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>setStudy(b.dataset.l));
 }
 function updateLangUI(){
-  ['trLang','scLang','camLang'].forEach(id=>{const e=$(id);
+  ['scLang','camLang'].forEach(id=>{const e=$(id);
     e.innerHTML=Object.keys(SL).map(k=>`<option value="${k}">${SL[k].short}</option>`).join('');e.value=studyLang;e.onchange=()=>setStudy(e.value)});
   langChips($('lLang'));langChips($('wLang'));
   $('pyBtn').textContent=SL[studyLang].py;$('scPy').textContent=SL[studyLang].py;
