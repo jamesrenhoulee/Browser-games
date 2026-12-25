@@ -326,7 +326,6 @@ textarea::placeholder{color:var(--mut)}
   <div class="top">
     <button class="icon" id="scBack" aria-label="Back" style="margin-left:-8px"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <h1>Scan</h1>
-    <select class="langsel" id="scLang" aria-label="Text language"></select>
     <button class="icon acc" id="scCam" aria-label="Take photo"><svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
     <button class="icon" id="scGal" aria-label="Choose photo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>
   </div>
@@ -479,8 +478,6 @@ function langChips(el){
   el.querySelectorAll('button').forEach(b=>b.onclick=()=>setStudy(b.dataset.l));
 }
 function updateLangUI(){
-  ['scLang'].forEach(id=>{const e=$(id);
-    e.innerHTML=Object.keys(SL).map(k=>`<option value="${k}">${SL[k].short}</option>`).join('');e.value=studyLang;e.onchange=()=>setStudy(e.value)});
   langChips($('lLang'));langChips($('wLang'));
   $('pyBtn').textContent=SL[studyLang].py;$('scPy').textContent=SL[studyLang].py;
   $('srcLbl').textContent='Original · '+(srcLangHint()==='ja'?'romaji':srcLangHint()==='zh'?'pinyin':'reading');
